@@ -53,11 +53,17 @@ pyinstaller ToolRadar.spec
 ## Verify
 
 ```bash
-python -m compileall -q app.py scraper.py server.py make_icon.py
+python -m pip install -r requirements-dev.txt
+python -m compileall -q app.py safety.py scraper.py server.py make_icon.py
 python -m json.tool data/tools.json > /dev/null
+python -m pytest -q
 ```
 
-GitHub Actions runs these offline checks on every push and pull request. Live
+GitHub Actions runs these offline checks on every push and pull request. The
+pytest suite covers categorisation, scoring and ranking in the scraper, data
+freshness in the server, and the input checks in `safety.py` that stop scraped
+names and URLs from being used for option injection (`pip install --index-url=…`)
+or path traversal (`~/tools/../..`) before any `git`, `pip` or `open` call. Live
 source scraping is deliberately excluded from CI because upstream sites and
 network conditions are not deterministic.
 

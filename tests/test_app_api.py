@@ -1,0 +1,64 @@
+"""The pywebview bridge must refuse unsafe input before any subprocess runs."""
+import subprocess
+
+import pytest
+
+import app
+
+
+@pytest.fixture
+def no_subprocess(monkeypatch):
+    calls = []
+
+    def fake(*args, **kwargs):
+        calls.append(args)
+        raise AssertionError(f"subprocess should not run: {args}")
+
+    monkeypatch.setattr(subprocess, "run", fake)
+    monkeypatch.setattr(subprocess, "Popen", fake)
+    return calls
+
+
+def test_pip_install_rejects_option_injection(no_subprocess):
+    result = app.Api().pip_install("--index-url=https://evil.example/simple")
+    assert result == {"success": False, "error": "Invalid package name"}
+
+
+def test_update_repo_rejects_path_traversal(no_subprocess):
+    result = app.Api().update_repo("../../.ssh")
+    assert result == {"success": False, "error": "Invalid repository name"}
+
+
+def test_clone_repo_rejects_non_github_urls(no_subprocess):
+    assert app.Api().clone_repo("https://evil.example/a/b")["success"] is False
+
+
+def test_reveal_path_ignores_paths_outside_tools(no_subprocess):
+    app.Api().reveal_path("/Applications")
+
+
+def test_pip_install_passes_a_valid_name_after_double_dash(monkeypatch):
+    seen = {}
+
+    def fake_run(cmd, **kwargs):
+        seen["cmd"] = cmd
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    assert app.Api().pip_install("requests") == {"success": True}
+    assert seen["cmd"] == ["pip3", "install", "--", "requests"]
+
+
+def test_clone_repo_uses_canonical_url(monkeypatch, tmp_path):
+    monkeypatch.setattr(app, "tool_path", lambda repo: tmp_path / repo)
+    seen = {}
+
+    def fake_run(cmd, **kwargs):
+        seen["cmd"] = cmd
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    result = app.Api().clone_repo("https://github.com/psf/requests/")
+    assert result["success"] is True
+    assert seen["cmd"][:4] == ["git", "clone", "--depth=1", "--"]
+    assert seen["cmd"][4] == "https://github.com/psf/requests.git"

@@ -1,0 +1,83 @@
+import json
+
+import pytest
+
+import scraper
+
+
+@pytest.mark.parametrize("name, desc, expected", [
+    ("ollama/ollama", "Run large language models locally", "AI & Productivity"),
+    ("hashicorp/terraform", "Infrastructure as code", "DevOps & Infrastructure"),
+    ("nmap/nmap", "Network security scanner", "Security & Privacy"),
+    ("plain/thing", "Does something useful", "Dev Tools & Libraries"),
+])
+def test_categorize(name, desc, expected):
+    assert scraper._categorize(name, desc) == expected
+
+
+def test_categorize_breaks_ties_by_priority():
+    # One security keyword and one AI keyword: security comes first in _PRIORITY.
+    assert scraper._categorize("x", "encryption for chatbot logs") == "Security & Privacy"
+
+
+@pytest.mark.parametrize("score, source, label", [
+    (999, "GitHub", "⭐ 999"),
+    (12_345, "GitHub Trending", "⭐ 12.3k"),
+    (2_500_000, "GitHub", "⭐ 2.5M"),
+    (87, "HackerNews", "▲ 87"),
+])
+def test_score_label(score, source, label):
+    assert scraper._score_label(score, source) == label
+
+
+def test_rank_change():
+    assert scraper._rank_change(None, 3) is None
+    assert scraper._rank_change(5, 2) == 3
+    assert scraper._rank_change(1, 4) == -3
+
+
+def _tool(i, cat, score, url=None):
+    return {"id": str(i), "name": f"t{i}", "url": url or f"https://x/{i}",
+            "category": cat, "score": score, "source": "GitHub"}
+
+
+def test_build_data_dedups_caps_ranks_and_hides_thin_categories(tmp_path, monkeypatch):
+    monkeypatch.setattr(scraper, "DATA_FILE", tmp_path / "tools.json")
+    ai = [_tool(i, "AI & Productivity", score=i) for i in range(40)]
+    duplicate = _tool(999, "AI & Productivity", score=10_000, url="https://x/0")
+    thin = [_tool(100 + i, "Design & Media", score=1) for i in range(3)]
+
+    data = scraper.build_data(ai + [duplicate] + thin)
+
+    names = [c["name"] for c in data["categories"]]
+    assert names == ["AI & Productivity"]  # Design has < MIN_CAT_TOOLS tools
+    tools = data["categories"][0]["tools"]
+    assert len(tools) == scraper.MAX_PER_CAT
+    assert [t["rank"] for t in tools] == list(range(1, scraper.MAX_PER_CAT + 1))
+    assert tools[0]["score"] == 39  # the duplicate URL lost to the first occurrence
+    assert all(t["rank_change"] is None for t in tools)  # no previous data
+    assert data["suggestion_of_the_day"]["rank"] <= 3
+
+
+def test_build_data_reports_rank_changes_from_previous_run(tmp_path, monkeypatch):
+    data_file = tmp_path / "tools.json"
+    monkeypatch.setattr(scraper, "DATA_FILE", data_file)
+    tools = [_tool(i, "AI & Productivity", score=i) for i in range(12)]
+    data_file.write_text(json.dumps(scraper.build_data(tools)))
+
+    tools[0]["score"] = 1_000  # previously last, now first
+    data = scraper.build_data(tools)
+    top = data["categories"][0]["tools"][0]
+    assert top["url"] == "https://x/0"
+    assert top["rank_change"] == 11
+
+
+def test_committed_snapshot_has_expected_shape():
+    data = json.loads(scraper.DATA_FILE.read_text())
+    assert {"last_updated", "total_tools", "categories"} <= data.keys()
+    assert data["total_tools"] == sum(len(c["tools"]) for c in data["categories"])
+
+
+@pytest.mark.parametrize("text", ["plain explained", "build guild", "obtain certain"])
+def test_categorize_does_not_match_keywords_inside_words(text):
+    assert scraper._categorize("x", text) == "Dev Tools & Libraries"

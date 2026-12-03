@@ -12,6 +12,14 @@ import threading
 import time
 from pathlib import Path
 
+from safety import (
+    canonical_clone_url,
+    is_valid_pypi_name,
+    is_within,
+    parse_github_url,
+    tool_path,
+)
+
 PORT     = 8742
 BASE_DIR = Path(__file__).parent
 
@@ -47,9 +55,7 @@ class Api:
     # ── Internal helpers ──────────────────────────────────────────────────────
 
     def _parse_gh(self, url):
-        import re
-        m = re.match(r'https?://github\.com/([^/?#]+)/([^/?#]+?)(?:\.git)?\/?$', url)
-        return (m.group(1), m.group(2)) if m else (None, None)
+        return parse_github_url(url)
 
     def _gh(self, args, timeout=8):
         import subprocess, shutil, os
@@ -94,7 +100,7 @@ class Api:
         if not owner:
             return {"error": "Not a GitHub URL"}
 
-        cloned_path = os.path.expanduser(f"~/tools/{repo}")
+        cloned_path = str(tool_path(repo))
         results = {}
 
         def _star():
@@ -157,12 +163,12 @@ class Api:
         import subprocess, os
         owner, repo = self._parse_gh(url)
         if not owner: return {"success": False, "error": "Not a GitHub repo URL"}
-        dest = os.path.expanduser(f"~/tools/{repo}")
+        dest = str(tool_path(repo))
         if os.path.exists(dest):
             return {"success": True, "already": True, "path": dest}
-        os.makedirs(os.path.expanduser("~/tools"), exist_ok=True)
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
         try:
-            r = subprocess.run(["git", "clone", "--depth=1", url, dest],
+            r = subprocess.run(["git", "clone", "--depth=1", "--", canonical_clone_url(owner, repo), dest],
                                capture_output=True, text=True, timeout=90)
             if r.returncode == 0:
                 return {"success": True, "path": dest}
@@ -174,7 +180,10 @@ class Api:
 
     def update_repo(self, repo_name: str) -> dict:
         import subprocess, os
-        dest = os.path.expanduser(f"~/tools/{repo_name}")
+        path = tool_path(repo_name)
+        if path is None:
+            return {"success": False, "error": "Invalid repository name"}
+        dest = str(path)
         if not os.path.exists(dest):
             return {"success": False, "error": "Not cloned yet"}
         try:
@@ -191,8 +200,10 @@ class Api:
 
     def pip_install(self, package: str) -> dict:
         import subprocess
+        if not is_valid_pypi_name(package):
+            return {"success": False, "error": "Invalid package name"}
         try:
-            r = subprocess.run(["pip3", "install", package],
+            r = subprocess.run(["pip3", "install", "--", package],
                                capture_output=True, text=True, timeout=120)
             if r.returncode == 0:
                 return {"success": True}
@@ -207,12 +218,16 @@ class Api:
 
     def open_in_github_desktop(self, url: str) -> dict:
         import subprocess
-        subprocess.Popen(["open", f"x-github-client://openRepo/{url}"])
+        owner, repo = self._parse_gh(url)
+        if not owner:
+            return {"success": False, "error": "Not a GitHub URL"}
+        subprocess.Popen(["open", f"x-github-client://openRepo/https://github.com/{owner}/{repo}"])
         return {"success": True}
 
     def reveal_path(self, path: str) -> None:
         import subprocess
-        subprocess.Popen(["open", "-R", path])
+        if is_within(path):
+            subprocess.Popen(["open", "-R", path])
 
     # ── Live repo info ────────────────────────────────────────────────────────
 

@@ -117,9 +117,17 @@ _PRIORITY = [
 ]
 
 
+# Whole-word matching: plain substring checks let short keywords such as "ai"
+# or "ui" match inside unrelated words ("plain", "build").
+_PATTERNS = [
+    (cat, [re.compile(rf"(?<![a-z0-9]){re.escape(k)}(?![a-z0-9])") for k in kws])
+    for cat, kws in _PRIORITY
+]
+
+
 def _categorize(name: str, desc: str, lang: str = "") -> str:
     text = f"{name} {desc} {lang}".lower()
-    scores = {cat: sum(1 for k in kws if k in text) for cat, kws in _PRIORITY}
+    scores = {cat: sum(1 for p in pats if p.search(text)) for cat, pats in _PATTERNS}
     best = max(scores.values())
     if best == 0:
         return "Dev Tools & Libraries"
