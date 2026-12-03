@@ -21,6 +21,7 @@ a = Analysis(
         'bs4',
         'scraper',
         'server',
+        'safety',
     ],
     hookspath=[],
     hooksconfig={},
