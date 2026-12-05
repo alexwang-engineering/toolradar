@@ -11,6 +11,14 @@ let pollTimer     = null;
 let isWebview     = false;
 let selectedCard  = null;
 
+// The hosted web page (GitHub Pages) has no local server behind it: it reads
+// the results file that the weekly workflow publishes next to it, and cannot
+// start a scrape itself. `?hosted` forces the same mode for local testing.
+const HOSTED = location.hostname.endsWith(".github.io")
+  || new URLSearchParams(location.search).has("hosted");
+const TOOLS_URL = HOSTED ? "tools.json" : "/api/tools";
+if (HOSTED) document.body.classList.add("hosted");
+
 // ── DOM helpers ───────────────────────────────────────────────
 const $   = (id) => document.getElementById(id);
 const esc = (s)  => (s || "")
@@ -125,7 +133,7 @@ function detectWebview() {
 // ── Load & render ─────────────────────────────────────────────
 async function loadData() {
   try {
-    const r = await fetch("/api/tools");
+    const r = await fetch(TOOLS_URL, { cache: "no-cache" });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     data = await r.json();
     render();
@@ -155,6 +163,7 @@ function renderMeta() {
   const days = Math.floor((Date.now() - new Date(data.last_updated)) / 86400000);
   let txt = days === 0 ? "Updated today" : days === 1 ? "Updated yesterday" : `Updated ${days}d ago`;
   if (days >= 7) { txt += " ⚠"; el.classList.add("stale"); } else el.classList.remove("stale");
+  if (HOSTED) txt += " · refreshes weekly";
   el.textContent = txt;
 }
 
@@ -668,6 +677,7 @@ function filterCat(id) {
 
 // ── Refresh ───────────────────────────────────────────────────
 async function triggerRefresh() {
+  if (HOSTED) { toast("This page refreshes itself every week"); return; }
   const btn = $("refreshBtn");
   btn.classList.add("loading");
   btn.disabled = true;

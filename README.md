@@ -9,6 +9,17 @@
 
 A local tool/resource discovery app. Scrapes GitHub Trending, GitHub Topics, HackerNews (Show HN/Ask HN), and Dev.to weekly, then ranks and categorizes what it finds.
 
+## Try it in your browser
+
+**https://alexwang-engineering.github.io/toolradar/**
+
+This is the same frontend as the desktop app, published by the
+`Web page` workflow. Every Monday the workflow runs the scraper and
+republishes the page, so the list stays current without anyone touching it.
+If a scrape fails or comes back nearly empty, `tools/check_results.py` keeps
+the last good results instead of publishing a blank page. The hosted page has
+no server behind it, so the on-demand Refresh button is only in the desktop app.
+
 ## Highlights
 
 - Collects from four source families, then normalises, deduplicates and ranks
@@ -54,7 +65,7 @@ pyinstaller ToolRadar.spec
 
 ```bash
 python -m pip install -r requirements-dev.txt
-python -m compileall -q app.py safety.py scraper.py server.py make_icon.py
+python -m compileall -q app.py safety.py scraper.py server.py make_icon.py tools
 python -m json.tool data/tools.json > /dev/null
 python -m pytest -q
 ```

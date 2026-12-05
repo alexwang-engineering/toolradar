@@ -1135,3 +1135,7 @@ html[data-theme="celestial"] .toast { background: rgba(20,25,31,.94); border-col
 }
 .btn-theme:hover { background: rgba(128,128,128,.22); border-color: var(--fire-gold); color: var(--text); }
 .btn-theme.active { border-color: var(--fire-gold); }
+
+/* Hosted web page: no local server, so nothing to refresh by hand. */
+body.hosted #refreshBtn,
+body.hosted #emptyFetchBtn { display: none; }

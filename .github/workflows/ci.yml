@@ -20,6 +20,6 @@ jobs:
           cache: pip
           cache-dependency-path: requirements-dev.txt
       - run: python -m pip install -r requirements-dev.txt
-      - run: python -m compileall -q app.py safety.py scraper.py server.py make_icon.py
+      - run: python -m compileall -q app.py safety.py scraper.py server.py make_icon.py tools
       - run: python -m json.tool data/tools.json > /dev/null
       - run: python -m pytest -q
