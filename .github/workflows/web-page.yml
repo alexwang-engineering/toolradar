@@ -1,0 +1,55 @@
+name: Web page
+
+# Publishes the real frontend (web/) to GitHub Pages together with a results
+# file. Once a week it runs the scraper first, so the page stays current.
+# If a scrape fails or returns too little, the last saved results are used.
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: python -m pip install requests beautifulsoup4
+      - name: Scrape fresh results
+        if: github.event_name != 'push'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp data/tools.json /tmp/saved.json
+          python scraper.py
+      - name: Keep the saved results if the scrape was poor
+        run: python tools/check_results.py data/tools.json /tmp/saved.json
+      - name: Assemble the page
+        run: |
+          mkdir _site
+          cp -R web/. _site/
+          cp data/tools.json _site/tools.json
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+      - id: deploy
+        uses: actions/deploy-pages@v4
