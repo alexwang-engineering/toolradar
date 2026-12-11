@@ -34,7 +34,6 @@ jobs:
           python-version: "3.13"
       - run: python -m pip install requests beautifulsoup4
       - name: Scrape fresh results
-        if: github.event_name != 'push'
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
