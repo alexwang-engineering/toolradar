@@ -415,12 +415,30 @@ def _rank_change(prev_rank, current_rank) -> int | None:
 
 # ── Data assembly ─────────────────────────────────────────────────────────────
 
+# Tools left out of the published list. The list is public and part of a
+# portfolio, so adult content and offensive kits (phishing, credential
+# stealing, malware) are dropped. Matched against the name and description.
+_UNSUITABLE = re.compile(
+    r"hentai|porn|nsfw|onlyfans|\bxxx\b|\bsex|"
+    r"phish|credential[ -]?harvest|keylogger|ransomware|infostealer|"
+    r"\bstealer\b|\bbotnet\b|\bddos\b",
+    re.IGNORECASE,
+)
+
+
+def _is_unsuitable(tool: dict) -> bool:
+    text = f"{tool.get('name', '')} {tool.get('description', '')}"
+    return bool(_UNSUITABLE.search(text))
+
+
 def build_data(raw: list) -> dict:
     prev_tool_ranks, prev_cat_ranks = _load_prev_ranks()
 
     # Deduplicate by URL (first occurrence wins — trending before topics)
     by_url: dict = {}
     for t in raw:
+        if _is_unsuitable(t):
+            continue
         url = t.get("url", "")
         if url and url not in by_url:
             by_url[url] = t

@@ -81,3 +81,40 @@ def test_committed_snapshot_has_expected_shape():
 @pytest.mark.parametrize("text", ["plain explained", "build guild", "obtain certain"])
 def test_categorize_does_not_match_keywords_inside_words(text):
     assert scraper._categorize("x", text) == "Dev Tools & Libraries"
+
+
+@pytest.mark.parametrize("name,desc", [
+    ("twobirdsfly/Hentai-Park", ""),
+    ("htr-tech/nexphisher", "Advanced phishing tool"),
+    ("someone/thing", "A browser credential stealer for Windows"),
+    ("x/y", "Simple ransomware builder"),
+])
+def test_unsuitable_tools_are_detected(name, desc):
+    assert scraper._is_unsuitable({"name": name, "description": desc})
+
+
+@pytest.mark.parametrize("name,desc", [
+    ("FiloSottile/age", "A simple, modern and secure encryption tool"),
+    ("mitmproxy/mitmproxy", "An interactive TLS-capable intercepting HTTP proxy"),
+    ("essex/maps", "Maps of Essex"),
+    ("sherlock-project/sherlock", "Hunt down social media accounts by username"),
+])
+def test_ordinary_tools_are_kept(name, desc):
+    assert not scraper._is_unsuitable({"name": name, "description": desc})
+
+
+def test_build_data_drops_unsuitable_tools(tmp_path, monkeypatch):
+    monkeypatch.setattr(scraper, "DATA_FILE", tmp_path / "tools.json")
+    tools = [
+        {"id": f"t{i}", "name": f"owner/tool{i}", "description": "A security scanner",
+         "url": f"https://github.com/owner/tool{i}", "source": "GitHub",
+         "category": "Security & Privacy", "score": 100 - i, "score_label": "", "tags": []}
+        for i in range(scraper.MIN_CAT_TOOLS + 2)
+    ]
+    tools.append({"id": "bad", "name": "htr-tech/nexphisher", "description": "phishing kit",
+                  "url": "https://github.com/htr-tech/nexphisher", "source": "GitHub",
+                  "category": "Security & Privacy", "score": 999, "score_label": "", "tags": []})
+    data = scraper.build_data(tools)
+    names = [t["name"] for c in data["categories"] for t in c["tools"]]
+    assert "htr-tech/nexphisher" not in names
+    assert "owner/tool0" in names
