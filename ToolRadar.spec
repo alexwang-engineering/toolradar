@@ -22,6 +22,7 @@ a = Analysis(
         'scraper',
         'server',
         'safety',
+        'history',
     ],
     hookspath=[],
     hooksconfig={},

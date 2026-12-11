@@ -33,6 +33,21 @@ jobs:
         with:
           python-version: "3.13"
       - run: python -m pip install requests beautifulsoup4
+      - name: Start from the published list and history
+        continue-on-error: true
+        env:
+          PAGE: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
+        run: |
+          # Rank changes and trails compare with the list that is live now,
+          # not the copy saved in the repository.
+          if curl -fsSL "$PAGE/tools.json" -o /tmp/live.json \
+             && python -c "import sys; sys.path.insert(0, 'tools'); from pathlib import Path; import check_results; sys.exit(0 if check_results.is_good(Path('/tmp/live.json')) else 1)"; then
+            cp /tmp/live.json data/tools.json
+          fi
+          if curl -fsSL "$PAGE/history.json" -o /tmp/live-history.json \
+             && python -c "import json; d = json.load(open('/tmp/live-history.json')); assert isinstance(d.get('weeks'), list) and d['weeks']"; then
+            cp /tmp/live-history.json data/history.json
+          fi
       - name: Scrape fresh results
         continue-on-error: true
         env:
@@ -41,12 +56,20 @@ jobs:
           cp data/tools.json /tmp/saved.json
           python scraper.py
       - name: Keep the saved results if the scrape was poor
-        run: python tools/check_results.py data/tools.json /tmp/saved.json
+        id: check
+        run: |
+          used=$(python tools/check_results.py data/tools.json /tmp/saved.json)
+          echo "$used"
+          echo "used=${used#results used: }" >> "$GITHUB_OUTPUT"
+      - name: Add this week to the history
+        if: steps.check.outputs.used == 'fresh'
+        run: python history.py data/tools.json data/history.json
       - name: Assemble the page
         run: |
           mkdir _site
           cp -R web/. _site/
           cp data/tools.json _site/tools.json
+          cp data/history.json _site/history.json
       - uses: actions/upload-pages-artifact@v4
         with:
           path: _site

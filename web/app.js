@@ -1,33 +1,54 @@
 "use strict";
 
-// ToolRadar front end: a radar of every collected tool, a list for the
-// chosen category, and a detail drawer. The same file runs in the desktop
-// app (local server + pywebview) and on the hosted GitHub Pages copy.
+// ToolRadar front end. Every tool is a dot on a radar: sector = category,
+// distance = stars or points (log scale). The page keeps a few weekly
+// snapshots (history.json) so it can show movement and step through weeks.
+// The same file runs in the desktop app (local server + pywebview) and on the
+// hosted GitHub Pages copy.
 
 // ── Mode ──────────────────────────────────────────────────────
-// The hosted page has no server behind it: it reads the results file the
-// weekly workflow publishes next to it and cannot start a collection itself.
-// `?hosted` forces the same mode for local testing.
 const HOSTED = location.hostname.endsWith(".github.io")
   || new URLSearchParams(location.search).has("hosted");
 const TOOLS_URL = HOSTED ? "tools.json" : "/api/tools";
+const HISTORY_URL = HOSTED ? "history.json" : "/api/history";
 if (HOSTED) document.body.classList.add("hosted");
+const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// ── Categories ────────────────────────────────────────────────
+// Colours chosen for contrast on the dark background. Names cover categories
+// that may only appear in older snapshots.
+const CATS = {
+  learn: { name: "Learning Resources", col: "#7bd389" },
+  ai: { name: "AI & Productivity", col: "#f2b84b" },
+  dev: { name: "Dev Tools & Libraries", col: "#6cc6e8" },
+  mobile: { name: "Mobile & Desktop Apps", col: "#e889b5" },
+  devops: { name: "DevOps & Infrastructure", col: "#a99cf0" },
+  design: { name: "Design & Media", col: "#f08a5d" },
+  security: { name: "Security & Privacy", col: "#8fd3c7" },
+  data: { name: "Data & Analytics", col: "#d8d36a" },
+};
+const catName = (id) => CATS[id]?.name || id;
+const catCol = (id) => CATS[id]?.col || "#9fb4ba";
 
 // ── State ─────────────────────────────────────────────────────
-let data = null;
-let selected = null;      // category id, or null for the overview
-let query = "";
-let showAll = false;
+const S = {
+  data: null,          // tools.json as loaded
+  steps: [],           // [{key, date, tools: Map(key → tool)}], oldest first; last = current
+  step: 0,             // index into steps being shown
+  cat: null,           // zoomed category id
+  lang: null,          // language filter
+  query: "",
+  trails: true,
+  compare: [],         // tool keys, at most 3
+  focus: null,         // keyboard-focused tool key
+  openKey: null,       // tool shown in the drawer
+  showAll: false,
+};
 let isWebview = false;
 let pollTimer = null;
+let playTimer = null;
 let lastFocus = null;
-
-// Colours chosen for contrast on the dark background, one per category.
-const COLOURS = {
-  learn: "#7bd389", ai: "#f2b84b", dev: "#6cc6e8", mobile: "#e889b5",
-  devops: "#a99cf0", design: "#f08a5d", security: "#8fd3c7", data: "#d8d36a",
-};
-const colourOf = (cat) => COLOURS[cat.id] || cat.color || "#9fb4ba";
+let firstPaint = true;
 
 // ── Helpers ───────────────────────────────────────────────────
 const $ = (id) => document.getElementById(id);
@@ -35,9 +56,11 @@ const esc = (s) => String(s ?? "")
   .replace(/&/g, "&amp;").replace(/</g, "&lt;")
   .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const fmtNum = (n) =>
-  n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1000 ? (n / 1000).toFixed(1) + "k" : String(n);
-const unit = (t) => (t.source === "HackerNews" ? "points" : "stars");
+  n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1000 ? (n / 1000).toFixed(1) + "k" : String(n ?? "–");
+const unit = (t) => (t.hn ? "points" : "stars");
 const isWebUrl = (u) => typeof u === "string" && /^https?:\/\//.test(u);
+const fmtDate = (d, opts = { day: "numeric", month: "short", year: "numeric" }) =>
+  new Date(d).toLocaleDateString("en-GB", opts);
 
 let toastTimer;
 function toast(msg, ms = 3000) {
@@ -46,6 +69,14 @@ function toast(msg, ms = 3000) {
   el.classList.add("show");
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.classList.remove("show"), ms);
+}
+function announce(msg) { $("announce").textContent = msg; }
+
+// A stable 0–1 number per tool, so a tool keeps its angle from week to week.
+function hash01(s) {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return ((h >>> 0) % 10000) / 10000;
 }
 
 function changeText(rc) {
@@ -61,11 +92,11 @@ function openUrl(url) {
   else window.open(url, "_blank", "noopener,noreferrer");
 }
 
-async function copyCmd(text) {
+async function copyCmd(text, done = "Copied") {
   try {
     if (window.pywebview) await pywebview.api.copy_to_clipboard(text);
     else await navigator.clipboard.writeText(text);
-    toast("Copied");
+    toast(done);
   } catch (_) {
     toast("Select the text and copy it by hand");
   }
@@ -74,7 +105,7 @@ async function copyCmd(text) {
 function detectInstallCmds(tags, repo, url) {
   const t = (tags || []).map((s) => s.toLowerCase());
   const pkg = repo.replace(/[_\s]+/g, "-").toLowerCase();
-  if (t.some((s) => ["python", "python3", "jupyter", "ipynb"].includes(s)))
+  if (t.some((s) => ["python", "python3", "jupyter", "ipynb", "jupyter notebook"].includes(s)))
     return [`pip install ${pkg}`, `pipx install ${pkg}`];
   if (t.some((s) => ["javascript", "typescript", "node.js", "nodejs", "npm"].includes(s)))
     return [`npm install -g ${pkg}`, `npx ${pkg}`];
@@ -96,48 +127,188 @@ function detectWebview() {
 }
 
 // ── Data ──────────────────────────────────────────────────────
+function weekKey(dateStr) {
+  const d = new Date(dateStr);
+  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  const day = t.getUTCDay() || 7;
+  t.setUTCDate(t.getUTCDate() + 4 - day);
+  const y0 = new Date(Date.UTC(t.getUTCFullYear(), 0, 1));
+  const wk = Math.ceil(((t - y0) / 86400000 + 1) / 7);
+  return `${t.getUTCFullYear()}-W${String(wk).padStart(2, "0")}`;
+}
+
+function stepFromData(data) {
+  const tools = new Map();
+  for (const c of data.categories) {
+    for (const t of c.tools) {
+      const key = t.url || t.name;
+      tools.set(key, {
+        key, name: t.name, score: t.score || 0, rank: t.rank, cat: c.id,
+        lang: (t.tags || [])[0] || null, hn: t.source === "HackerNews",
+        source: t.source, desc: t.description || "", url: t.url, tags: t.tags || [],
+      });
+    }
+  }
+  return { key: weekKey(data.last_updated || Date.now()), date: data.last_updated, tools, live: true };
+}
+
+function stepFromSnapshot(w) {
+  const tools = new Map();
+  for (const [key, [name, score, rank, cat, lang]] of Object.entries(w.tools || {})) {
+    tools.set(key, {
+      key, name, score: score || 0, rank, cat, lang,
+      hn: !/^https?:\/\/github\.com\//.test(key), url: key, desc: "", tags: lang ? [lang] : [],
+    });
+  }
+  return { key: w.week, date: w.date, tools, live: false };
+}
+
 async function loadData() {
   try {
     const r = await fetch(TOOLS_URL, { cache: "no-cache" });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    data = await r.json();
+    S.data = await r.json();
   } catch (e) {
-    data = null;
+    S.data = null;
     $("emptyText").textContent = HOSTED
       ? "The list could not be loaded. Try again in a minute."
       : `The list could not be loaded (${e.message}). Collect it now.`;
   }
-  if (!data?.categories?.length) { $("empty").classList.remove("hidden"); return; }
+  if (!S.data?.categories?.length) { $("empty").classList.remove("hidden"); return; }
   $("empty").classList.add("hidden");
-  data.categories.forEach((c) => c.tools.forEach((t) => { t._cat = c; }));
+
+  let weeks = [];
+  try {
+    const r = await fetch(HISTORY_URL, { cache: "no-cache" });
+    if (r.ok) weeks = (await r.json()).weeks || [];
+  } catch (_) { /* history is optional */ }
+
+  const current = stepFromData(S.data);
+  S.steps = weeks.filter((w) => w.week !== current.key).map(stepFromSnapshot);
+  S.steps.sort((a, b) => new Date(a.date) - new Date(b.date));
+  S.steps.push(current);
+  S.step = S.steps.length - 1;
+
+  readHash();
   render();
 }
 
-function allTools() {
-  return data.categories.flatMap((c) => c.tools);
+// Tools of the shown week, with rank change and previous score computed
+// against the week before it.
+function shown() {
+  const cur = S.steps[S.step];
+  const prev = S.steps[S.step - 1];
+  const latest = S.steps[S.steps.length - 1].tools;
+  const list = [...cur.tools.values()].map((t) => {
+    const p = prev?.tools.get(t.key);
+    const live = latest.get(t.key);
+    return {
+      ...live, ...t,
+      desc: t.desc || live?.desc || "",
+      tags: t.tags?.length ? t.tags : live?.tags || [],
+      source: t.source || live?.source,
+      prevScore: p && p.cat === t.cat ? p.score : null,
+      rc: prev ? (p && p.cat === t.cat ? p.rank - t.rank : null) : null,
+    };
+  });
+  const order = Object.keys(CATS);
+  const cats = [...new Set(list.map((t) => t.cat))].sort((a, b) => order.indexOf(a) - order.indexOf(b));
+  return { list, cats, prev };
 }
 
 function matches(t) {
-  if (!query) return true;
-  const q = query.toLowerCase();
-  return [t.name, t.description, ...(t.tags || [])].some((s) => (s || "").toLowerCase().includes(q));
+  if (S.lang && t.lang !== S.lang) return false;
+  if (!S.query) return true;
+  const q = S.query.toLowerCase();
+  return [t.name, t.desc, ...(t.tags || [])].some((s) => (s || "").toLowerCase().includes(q));
+}
+const filtering = () => !!(S.query || S.lang);
+
+// ── Geometry ──────────────────────────────────────────────────
+// SVG units, viewBox 800 × 720. Overview: a full circle. Zoomed: one category
+// opened into a wide fan so its dots spread out and can carry names.
+const VIEW = {
+  full: { cx: 400, cy: 360, r: 290 },
+  fan: { cx: 400, cy: 650, r: 470, a0: -Math.PI * 0.86, a1: -Math.PI * 0.14 },
+};
+const INNER = 0.12;
+let SCALE = { lo: 0, span: 1 };
+
+function computeScale() {
+  let lo = Infinity, hi = -Infinity;
+  for (const st of S.steps) for (const t of st.tools.values()) {
+    const v = Math.log10(Math.max(1, t.score || 1));
+    if (v < lo) lo = v;
+    if (v > hi) hi = v;
+  }
+  SCALE = { lo: isFinite(lo) ? lo : 0, span: (hi - lo) || 1 };
+}
+const radial = (score) => INNER + (1 - INNER) * (Math.log10(Math.max(1, score || 1)) - SCALE.lo) / SCALE.span;
+
+// When one category is open, its own score range fills the fan.
+function computeLocalScale(cat) {
+  let lo = Infinity, hi = -Infinity;
+  for (const st of S.steps) for (const t of st.tools.values()) {
+    if (t.cat !== cat) continue;
+    const v = Math.log10(Math.max(1, t.score || 1));
+    if (v < lo) lo = v;
+    if (v > hi) hi = v;
+  }
+  const pad = 0.04 * ((hi - lo) || 1);
+  return { lo: lo - pad, span: (hi - lo) + 2 * pad || 1 };
+}
+let LOCAL = null;
+const radialIn = (score) => {
+  const sc = LOCAL || SCALE;
+  return 0.22 + 0.78 * (Math.log10(Math.max(1, score || 1)) - sc.lo) / sc.span;
+};
+
+function sectorOf(cat, cats) {
+  const i = cats.indexOf(cat), n = cats.length;
+  return [(i / n) * 2 * Math.PI - Math.PI / 2, ((i + 1) / n) * 2 * Math.PI - Math.PI / 2];
+}
+
+function place(t, score, cats) {
+  const f = 0.08 + 0.84 * hash01(t.key);
+  if (S.cat) {
+    const v = VIEW.fan;
+    const a = v.a0 + (v.a1 - v.a0) * f;
+    const r = v.r * radialIn(score);
+    return [v.cx + r * Math.cos(a), v.cy + r * Math.sin(a)];
+  }
+  const v = VIEW.full;
+  const [a0, a1] = sectorOf(t.cat, cats);
+  const a = a0 + (a1 - a0) * f;
+  const r = v.r * radial(score);
+  return [v.cx + r * Math.cos(a), v.cy + r * Math.sin(a)];
 }
 
 // ── Render ────────────────────────────────────────────────────
 function render() {
+  computeScale();
   renderMeta();
+  renderControls();
   renderRadar();
   renderLegend();
+  renderLangs();
   renderPanel();
+  renderTray();
+  writeHash();
+  firstPaint = false;
 }
 
 function renderMeta() {
   const el = $("meta");
-  const total = data.total_tools ?? allTools().length;
-  if (!data.last_updated) { el.textContent = `${total} developer tools.`; return; }
-  const when = new Date(data.last_updated);
+  const st = S.steps[S.step];
+  const total = st.tools.size;
+  const when = new Date(st.date);
+  const date = fmtDate(when, { day: "numeric", month: "long", year: "numeric" });
+  if (!st.live) {
+    el.classList.remove("stale");
+    el.innerHTML = `${total} developer tools, as collected on ${esc(date)}. <button class="link" id="toLatest" type="button">Back to the latest list</button>`;
+    return;
+  }
   const days = Math.floor((Date.now() - when) / 86400000);
-  const date = when.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
   const ago = days <= 0 ? "today" : days === 1 ? "yesterday" : `${days} days ago`;
   el.classList.toggle("stale", days >= 8);
   el.innerHTML = `${total} developer tools, collected on ${esc(date)} (${ago}).`
@@ -145,135 +316,349 @@ function renderMeta() {
     + (HOSTED ? " A new list is collected every Monday." : "");
 }
 
-// Radar geometry, in the SVG's own units (viewBox 800 × 720).
-const CX = 400, CY = 360, R = 290, INNER = 0.12;
-
-function sectorAngles(i, n) {
-  const a0 = (i / n) * 2 * Math.PI - Math.PI / 2;
-  const a1 = ((i + 1) / n) * 2 * Math.PI - Math.PI / 2;
-  return [a0, a1];
+function renderControls() {
+  const n = S.steps.length;
+  $("weeks").classList.toggle("hidden", n < 2);
+  $("trailBtn").classList.toggle("hidden", S.step === 0);
+  const range = $("weekRange");
+  range.max = String(n - 1);
+  range.value = String(S.step);
+  const st = S.steps[S.step];
+  $("weekLabel").textContent = fmtDate(st.date) + (st.live ? " (latest)" : "");
+  range.setAttribute("aria-valuetext", $("weekLabel").textContent);
+  $("trailBtn").setAttribute("aria-pressed", String(S.trails));
+  $("backBtn").classList.toggle("hidden", !S.cat);
 }
-const px = (a, r) => [CX + r * Math.cos(a), CY + r * Math.sin(a)];
 
 function renderRadar() {
-  const cats = data.categories;
-  const n = cats.length;
-  const scores = allTools().map((t) => Math.max(1, t.score || 1));
-  const lo = Math.log10(Math.min(...scores));
-  const hi = Math.log10(Math.max(...scores));
-  const span = hi - lo || 1;
-  const narrow = window.innerWidth < 600;
+  const { list, cats, prev } = shown();
+  const svg = $("radar");
+  if (S.cat && !cats.includes(S.cat)) S.cat = null;
+  LOCAL = S.cat ? computeLocalScale(S.cat) : null;
+  svg.classList.toggle("zoomed", !!S.cat);
+  svg.classList.toggle("dim", filtering());
 
-  let grid = "";
-  [0.25, 0.5, 0.75, 1].forEach((k) => { grid += `<circle class="grid" cx="${CX}" cy="${CY}" r="${R * k}"/>`; });
-
-  let dots = "", labels = "";
-  cats.forEach((c, i) => {
-    const [a0, a1] = sectorAngles(i, n);
-    const col = colourOf(c);
-    const [x0, y0] = px(a0, R), [x1, y1] = px(a1, R);
-    const on = selected === c.id;
-    grid += `<line class="grid" x1="${CX}" y1="${CY}" x2="${x0}" y2="${y0}"/>`;
-    grid += `<path class="sector${on ? " on" : ""}" style="--c:${col}" data-cat="${esc(c.id)}" d="M${CX},${CY} L${x0},${y0} A${R},${R} 0 0 1 ${x1},${y1} Z"><title>${esc(c.name)}</title></path>`;
-
-    const am = (a0 + a1) / 2;
-    const [lx, ly] = px(am, R + 26);
-    const anchor = Math.cos(am) > 0.2 ? "start" : Math.cos(am) < -0.2 ? "end" : "middle";
-    const name = narrow ? c.name.split(" & ")[0] : c.name;
-    labels += `<text class="lbl${on ? " on" : ""}" data-cat="${esc(c.id)}" x="${lx}" y="${ly}" text-anchor="${anchor}" dominant-baseline="middle"><title>${esc(c.name)}</title>${esc(name)}</text>`;
-
-    c.tools.forEach((t, j) => {
-      const rr = R * (INNER + (1 - INNER) * (Math.log10(Math.max(1, t.score || 1)) - lo) / span);
-      // Spread tools across the sector with the golden ratio so neighbours do not stack.
-      const a = a0 + (a1 - a0) * (0.1 + 0.8 * ((j * 0.6180339887) % 1));
-      const [x, y] = px(a, rr);
-      const hit = matches(t);
-      if (t.rank_change > 0)
-        dots += `<circle class="halo" cx="${x}" cy="${y}" r="${6 + Math.min(t.rank_change, 10)}" stroke="${col}"/>`;
-      dots += `<circle class="dot${hit && query ? " match" : ""}" cx="${x}" cy="${y}" r="4" fill="${col}" data-cat="${esc(c.id)}" data-i="${j}" opacity="${!selected || on ? 1 : 0.55}"/>`;
+  // Grid and sector labels.
+  let grid = "", labels = "";
+  if (S.cat) {
+    const v = VIEW.fan, col = catCol(S.cat);
+    const arc = (r) => {
+      const [x0, y0] = [v.cx + r * Math.cos(v.a0), v.cy + r * Math.sin(v.a0)];
+      const [x1, y1] = [v.cx + r * Math.cos(v.a1), v.cy + r * Math.sin(v.a1)];
+      return `M${x0},${y0} A${r},${r} 0 0 1 ${x1},${y1}`;
+    };
+    const [ex0, ey0] = [v.cx + v.r * Math.cos(v.a0), v.cy + v.r * Math.sin(v.a0)];
+    const [ex1, ey1] = [v.cx + v.r * Math.cos(v.a1), v.cy + v.r * Math.sin(v.a1)];
+    grid += `<path class="sector on" style="--c:${col}" d="M${v.cx},${v.cy} L${ex0},${ey0} A${v.r},${v.r} 0 0 1 ${ex1},${ey1} Z"/>`;
+    [0.22, 0.5, 0.75, 1].forEach((k) => { grid += `<path class="grid" d="${arc(v.r * k)}"/>`; });
+    grid += `<line class="grid" x1="${v.cx}" y1="${v.cy}" x2="${ex0}" y2="${ey0}"/><line class="grid" x1="${v.cx}" y1="${v.cy}" x2="${ex1}" y2="${ey1}"/>`;
+    labels += `<text class="fan-title" x="${v.cx}" y="${v.cy + 30}" text-anchor="middle" fill="${col}">${esc(catName(S.cat))}</text>`;
+    // Scale notes along the left edge, from the real score range.
+    [0.5, 1].forEach((k) => {
+      const score = Math.pow(10, LOCAL.lo + ((k - 0.22) / 0.78) * LOCAL.span);
+      const r = v.r * k;
+      labels += `<text class="scale" x="${(v.cx + r * Math.cos(v.a0) + 10).toFixed(1)}" y="${(v.cy + r * Math.sin(v.a0) - 8).toFixed(1)}" text-anchor="start">${fmtNum(Math.round(score))}</text>`;
     });
-  });
-
+  } else {
+    const v = VIEW.full;
+    [0.25, 0.5, 0.75, 1].forEach((k) => { grid += `<circle class="grid" cx="${v.cx}" cy="${v.cy}" r="${v.r * k}"/>`; });
+    const narrow = window.innerWidth < 600;
+    cats.forEach((id) => {
+      const [a0, a1] = sectorOf(id, cats);
+      const [x0, y0] = [v.cx + v.r * Math.cos(a0), v.cy + v.r * Math.sin(a0)];
+      const [x1, y1] = [v.cx + v.r * Math.cos(a1), v.cy + v.r * Math.sin(a1)];
+      grid += `<line class="grid" x1="${v.cx}" y1="${v.cy}" x2="${x0}" y2="${y0}"/>`;
+      grid += `<path class="sector" style="--c:${catCol(id)}" data-cat="${esc(id)}" d="M${v.cx},${v.cy} L${x0},${y0} A${v.r},${v.r} 0 0 1 ${x1},${y1} Z"><title>${esc(catName(id))}</title></path>`;
+      const am = (a0 + a1) / 2;
+      const [lx, ly] = [v.cx + (v.r + 26) * Math.cos(am), v.cy + (v.r + 26) * Math.sin(am)];
+      const anchor = Math.cos(am) > 0.2 ? "start" : Math.cos(am) < -0.2 ? "end" : "middle";
+      const name = narrow ? catName(id).split(" & ")[0] : catName(id);
+      labels += `<text class="lbl" data-cat="${esc(id)}" x="${lx}" y="${ly}" text-anchor="${anchor}" dominant-baseline="middle"><title>${esc(catName(id))}</title>${esc(name)}</text>`;
+    });
+  }
   $("radarGrid").innerHTML = grid;
-  $("radarDots").innerHTML = dots;
   $("radarLabels").innerHTML = labels;
-  $("radar").classList.toggle("dim", !!query);
+
+  // Dots: keyed elements so positions animate between weeks and zoom levels.
+  const layer = $("radarDots");
+  const visible = list.filter((t) => !S.cat || t.cat === S.cat);
+  const keep = new Set();
+  const pos = new Map();
+  visible.forEach((t) => {
+    const [x, y] = place(t, t.score, cats);
+    pos.set(t.key, [x, y]);
+    keep.add(t.key);
+    let g = layer.querySelector(`g[data-key="${CSS.escape(t.key)}"]`);
+    if (!g) {
+      g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+      g.setAttribute("class", "pt enter");
+      g.dataset.key = t.key;
+      g.innerHTML = `<circle class="halo" r="10"/><circle class="dot" r="4"/>`;
+      g.style.transform = `translate(${x}px, ${y}px)`;
+      layer.appendChild(g);
+      requestAnimationFrame(() => requestAnimationFrame(() => g.classList.remove("enter")));
+    }
+    g.style.setProperty("--c", catCol(t.cat));
+    g.style.transform = `translate(${x}px, ${y}px)`;
+    g.classList.toggle("climb", t.rc > 0);
+    g.classList.toggle("match", filtering() && matches(t));
+    g.classList.toggle("picked", S.compare.includes(t.key));
+    g.classList.toggle("focus", S.focus === t.key);
+    g.querySelector(".halo").setAttribute("r", String(6 + Math.min(Math.max(t.rc || 0, 0), 10)));
+    if (firstPaint && !REDUCED) {
+      // Light each dot as the sweep line passes its angle.
+      const angle = Math.atan2(y - VIEW.full.cy, x - VIEW.full.cx);
+      const turn = ((angle + Math.PI / 2 + 2 * Math.PI) % (2 * Math.PI)) / (2 * Math.PI);
+      g.style.setProperty("--delay", `${(turn * 1.4).toFixed(2)}s`);
+    }
+  });
+  layer.querySelectorAll("g.pt").forEach((g) => { if (!keep.has(g.dataset.key)) g.remove(); });
+  if (firstPaint && !REDUCED && !S.cat) {
+    svg.classList.add("sweep");
+    setTimeout(() => svg.classList.remove("sweep"), 2200);
+  }
+
+  // Trails: from the previous week's score to this week's, along the same angle.
+  let trails = "";
+  if (S.trails && prev) {
+    visible.forEach((t) => {
+      const rad = S.cat ? radialIn : radial;
+      if (t.prevScore == null || Math.abs(rad(t.prevScore) - rad(t.score)) < 0.004) return;
+      const [x0, y0] = place(t, t.prevScore, cats);
+      const [x1, y1] = pos.get(t.key);
+      trails += `<line class="trail" x1="${x0.toFixed(1)}" y1="${y0.toFixed(1)}" x2="${x1.toFixed(1)}" y2="${y1.toFixed(1)}" stroke="${catCol(t.cat)}"/>`;
+    });
+  }
+  $("radarTrails").innerHTML = trails;
+
+  // Names next to dots when zoomed: the ten largest, plus the focused one.
+  let names = "";
+  if (S.cat) {
+    const top = [...visible].sort((a, b) => b.score - a.score).slice(0, 10).map((t) => t.key);
+    if (S.focus && !top.includes(S.focus)) top.push(S.focus);
+    const boxes = [];
+    const order = [...visible].filter((t) => top.includes(t.key))
+      .sort((a, b) => (b.key === S.focus) - (a.key === S.focus) || b.score - a.score);
+    order.forEach((t) => {
+      const [x, y] = pos.get(t.key);
+      const label = t.name.split("/").pop();
+      const w = label.length * 8 + 4;
+      const left = x > VIEW.fan.cx;
+      const x0 = left ? x - 10 - w : x + 10;
+      const box = [x0, y - 10, x0 + w, y + 8];
+      if (boxes.some((b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) return;
+      boxes.push(box);
+      names += `<text class="name" x="${(left ? x - 10 : x + 10).toFixed(1)}" y="${(y + 4).toFixed(1)}" text-anchor="${left ? "end" : "start"}">${esc(label)}</text>`;
+    });
+  }
+  $("radarNames").innerHTML = names;
+  S._pos = pos;
+  S._visible = visible;
 }
 
 function renderLegend() {
-  $("legend").innerHTML = data.categories.map((c) =>
-    `<button type="button" style="--c:${colourOf(c)}" data-cat="${esc(c.id)}" aria-pressed="${selected === c.id}"><i></i>${esc(c.name)}</button>`
+  const { cats } = shown();
+  $("legend").innerHTML = cats.map((id) =>
+    `<button type="button" style="--c:${catCol(id)}" data-cat="${esc(id)}" aria-pressed="${S.cat === id}"><i></i>${esc(catName(id))}</button>`
+  ).join("");
+}
+
+function renderLangs() {
+  const { list } = shown();
+  const counts = new Map();
+  list.forEach((t) => { if (t.lang) counts.set(t.lang, (counts.get(t.lang) || 0) + 1); });
+  const top = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8);
+  if (S.lang && !top.some(([l]) => l === S.lang)) top.push([S.lang, counts.get(S.lang) || 0]);
+  $("langs").innerHTML = !top.length ? "" : `<span class="langs__label">Language</span>` + top.map(([l, n]) =>
+    `<button type="button" class="chip" data-lang="${esc(l)}" aria-pressed="${S.lang === l}">${esc(l)} <span>${n}</span></button>`
   ).join("");
 }
 
 function row(t, i) {
-  const ch = changeText(t.rank_change);
-  return `<li><button type="button" data-cat="${esc(t._cat.id)}" data-i="${t._cat.tools.indexOf(t)}">
+  const ch = changeText(t.rc);
+  return `<li><button type="button" data-key="${esc(t.key)}">
     <span class="n">${i + 1}</span>
-    <span><b>${esc(t.name)}</b><small>${esc(t.description || t._cat.name)}</small></span>
+    <span><b>${esc(t.name)}</b><small>${esc(t.desc || catName(t.cat))}</small></span>
     <span class="s">${fmtNum(t.score)}<em class="${ch.cls}">${ch.txt}</em></span>
   </button></li>`;
 }
 
 function renderPanel() {
   const p = $("panel");
-  if (query) {
-    const hits = allTools().filter(matches).sort((a, b) => b.score - a.score);
+  const { list, prev } = shown();
+  const since = prev ? `since ${fmtDate(prev.date, { day: "numeric", month: "long" })}` : "since the last collection";
+  if (filtering()) {
+    const hits = list.filter(matches).sort((a, b) => b.score - a.score);
+    const what = [S.query && `“${esc(S.query)}”`, S.lang && esc(S.lang)].filter(Boolean).join(" in ");
     p.innerHTML = `<h2>${hits.length} ${hits.length === 1 ? "match" : "matches"}</h2>
-      <p class="sub">for “${esc(query)}”, across every category</p>`
+      <p class="sub">for ${what}, across every category</p>`
       + (hits.length ? `<ul class="list">${hits.slice(0, 40).map(row).join("")}</ul>`
-                     : `<p class="sub">Try a shorter word, or a language such as python.</p>`);
+                     : `<p class="sub">Try a shorter word, or another language.</p>`);
     return;
   }
-  if (selected) {
-    const c = data.categories.find((x) => x.id === selected);
-    const list = showAll ? c.tools : c.tools.slice(0, 10);
-    p.innerHTML = `<h2>${esc(c.name)}</h2>
-      <p class="sub">${c.tool_count ?? c.tools.length} tools, ranked by stars and points</p>
-      <ul class="list">${list.map(row).join("")}</ul>`
-      + (c.tools.length > 10 ? `<button class="more" type="button" id="more">${showAll ? "Show the top 10" : `Show all ${c.tools.length}`}</button>` : "");
+  if (S.cat) {
+    const tools = list.filter((t) => t.cat === S.cat).sort((a, b) => a.rank - b.rank);
+    const shownList = S.showAll ? tools : tools.slice(0, 10);
+    p.innerHTML = `<h2>${esc(catName(S.cat))}</h2>
+      <p class="sub">${tools.length} tools, ranked by stars and points. Changes are ${since}.</p>
+      <ul class="list">${shownList.map(row).join("")}</ul>`
+      + (tools.length > 10 ? `<button class="more" type="button" id="more">${S.showAll ? "Show the top 10" : `Show all ${tools.length}`}</button>` : "");
     return;
   }
-  // Overview: pick of the day and this week's climbers.
-  const s = data.suggestion_of_the_day;
-  const climbers = allTools().filter((t) => t.rank_change > 0)
-    .sort((a, b) => b.rank_change - a.rank_change).slice(0, 8);
+  const st = S.steps[S.step];
+  const s = st.live ? S.data.suggestion_of_the_day : null;
+  const climbers = list.filter((t) => t.rc > 0).sort((a, b) => b.rc - a.rc || b.score - a.score).slice(0, 8);
   p.innerHTML = (s ? `<div class="pick">
       <small>Pick of the day</small>
       <b>${esc(s.name)}</b>
       <p>${esc(s.description || "")}</p>
-      <div class="row">${isWebUrl(s.url) ? `<a class="btn" href="${esc(s.url)}" target="_blank" rel="noopener noreferrer" id="pickOpen">Open</a>` : ""}<span class="sub">${esc(s.category || "")}${s.score ? `, ${fmtNum(s.score)} ${unit(s)}` : ""}</span></div>
+      <div class="row">${isWebUrl(s.url) ? `<a class="btn" href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">Open</a>` : ""}<span class="sub">${esc(s.category || "")}${s.score ? `, ${fmtNum(s.score)} ${s.source === "HackerNews" ? "points" : "stars"}` : ""}</span></div>
     </div>` : "")
-    + `<h3>Climbing this week</h3>`
-    + (climbers.length ? `<ul class="list">${climbers.map((t, i) => row(t, i)).join("")}</ul>`
-                       : `<p class="sub">Nothing changed rank since the last collection.</p>`);
+    + `<h3>Climbing ${since}</h3>`
+    + (climbers.length ? `<ul class="list">${climbers.map(row).join("")}</ul>`
+                       : `<p class="sub">${prev ? "Nothing climbed in its category." : "Movement shows from the second collection onwards."}</p>`);
 }
 
-// ── Selection ─────────────────────────────────────────────────
-function selectCat(id) {
-  selected = selected === id ? null : id;
-  showAll = false;
-  if (query) { query = ""; $("search").value = ""; }
+function renderTray() {
+  $("tray").classList.toggle("hidden", !S.compare.length);
+  $("trayItems").innerHTML = S.compare.map((k) => {
+    const t = findTool(k);
+    return `<span class="tray__item" style="--c:${catCol(t?.cat)}"><i></i>${esc(t?.name || k)}<button type="button" data-remove="${esc(k)}" aria-label="Remove ${esc(t?.name || k)} from the comparison">×</button></span>`;
+  }).join("");
+  $("compareBtn").disabled = S.compare.length < 2;
+  $("compareBtn").textContent = S.compare.length < 2 ? "Add one more to compare" : `Compare ${S.compare.length}`;
+}
+
+// ── Linked highlight (list ↔ radar) ───────────────────────────
+const tip = $("tip");
+function clearHot() {
+  $("radarDots").querySelectorAll("g.hot").forEach((x) => x.classList.remove("hot"));
+  document.querySelectorAll(".list button.hot").forEach((x) => x.classList.remove("hot"));
+}
+function showTip(key) {
+  clearHot();
+  const g = $("radarDots").querySelector(`g[data-key="${CSS.escape(key)}"]`);
+  const t = S._visible?.find((x) => x.key === key);
+  if (!g || !t) { tip.classList.remove("show"); return; }
+  g.classList.add("hot");
+  document.querySelectorAll(`.list button[data-key="${CSS.escape(key)}"]`).forEach((b) => b.classList.add("hot"));
+  const wrap = $("radarWrap").getBoundingClientRect();
+  const box = g.querySelector(".dot").getBoundingClientRect();
+  tip.innerHTML = `<b>${esc(t.name)}</b><span>${fmtNum(t.score)} ${unit(t)}</span>`;
+  tip.style.left = `${box.left + box.width / 2 - wrap.left}px`;
+  tip.style.top = `${box.top - wrap.top}px`;
+  tip.classList.add("show");
+}
+function hideTip() { tip.classList.remove("show"); clearHot(); }
+
+// ── Actions ───────────────────────────────────────────────────
+function setCat(id) {
+  S.cat = S.cat === id ? null : id;
+  S.showAll = false;
+  S.focus = null;
+  if (S.cat) { S.query = ""; $("search").value = ""; }
+  render();
+  announce(S.cat ? `${catName(S.cat)}: ${S._visible.length} tools. Use the arrow keys on the radar to move between them.` : "All categories");
+}
+
+function setStep(i) {
+  S.step = Math.max(0, Math.min(S.steps.length - 1, i));
   render();
 }
 
-function toolFrom(el) {
-  const c = data.categories.find((x) => x.id === el.dataset.cat);
-  return c?.tools[Number(el.dataset.i)];
+function toggleCompare(key) {
+  if (S.compare.includes(key)) S.compare = S.compare.filter((k) => k !== key);
+  else if (S.compare.length >= 3) { toast("You can compare up to three tools"); return false; }
+  else S.compare = [...S.compare, key];
+  renderTray(); renderRadar(); writeHash();
+  return true;
 }
 
-// ── Detail drawer ─────────────────────────────────────────────
-function openDrawer(tool) {
-  lastFocus = document.activeElement;
-  const cat = tool._cat;
-  const rc = tool.rank_change;
-  const was = rc == null ? "new this week" : `#${tool.rank + rc}`;
-  const ch = changeText(rc);
+// ── Keyboard (radar) ──────────────────────────────────────────
+// Left/right move around the circle (or across the fan); up/down move to the
+// nearest tool further out or further in. Enter opens, Escape steps back.
+function keyMove(dir) {
+  const vis = S._visible || [];
+  if (!vis.length) return;
+  const { cx, cy } = S.cat ? VIEW.fan : VIEW.full;
+  const polar = vis.map((t) => {
+    const [x, y] = S._pos.get(t.key);
+    return { t, a: (Math.atan2(y - cy, x - cx) + 2.5 * Math.PI) % (2 * Math.PI), r: Math.hypot(x - cx, y - cy) };
+  });
+  const cur = polar.find((p) => p.t.key === S.focus);
+  let next;
+  if (!cur) next = [...polar].sort((a, b) => b.r - a.r)[0];
+  else if (dir === "left" || dir === "right") {
+    const sorted = [...polar].sort((a, b) => a.a - b.a);
+    const i = sorted.indexOf(cur);
+    next = sorted[(i + (dir === "right" ? 1 : -1) + sorted.length) % sorted.length];
+  } else {
+    const cost = (p) => Math.abs(p.a - cur.a) * 300 + Math.abs(p.r - cur.r);
+    const near = polar.filter((p) => p !== cur && (dir === "up" ? p.r > cur.r : p.r < cur.r)).sort((a, b) => cost(a) - cost(b));
+    next = near[0] || cur;
+  }
+  S.focus = next.t.key;
+  renderRadar();
+  showTip(S.focus);
+  const t = next.t, ch = changeText(t.rc);
+  announce(`${t.name}, ${fmtNum(t.score)} ${unit(t)}, ${catName(t.cat)}, rank ${t.rank}${ch.txt ? ", " + ch.txt : ""}. Press Enter for details.`);
+}
+
+// ── Detail drawer and comparison ──────────────────────────────
+function findTool(key) {
+  return shown().list.find((t) => t.key === key)
+    || [...S.steps].reverse().map((st) => st.tools.get(key)).find(Boolean);
+}
+
+function sparkline(key, w = 220, h = 44) {
+  const pts = S.steps.map((st) => st.tools.get(key)?.score ?? null);
+  const vals = pts.filter((v) => v != null);
+  if (vals.length < 2) return "";
+  const lo = Math.min(...vals), hi = Math.max(...vals), span = hi - lo || 1;
+  const xs = (i) => 4 + (i / (pts.length - 1)) * (w - 8);
+  const ys = (v) => h - 6 - ((v - lo) / span) * (h - 12);
+  let d = "", pen = false;
+  pts.forEach((v, i) => {
+    if (v == null) { pen = false; return; }
+    d += `${pen ? "L" : "M"}${xs(i).toFixed(1)},${ys(v).toFixed(1)} `;
+    pen = true;
+  });
+  const last = pts.length - 1;
+  return `<svg class="spark" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="Over ${vals.length} collections, from ${fmtNum(vals[0])} to ${fmtNum(vals[vals.length - 1])}"><path d="${d}"/>${pts[last] != null ? `<circle cx="${xs(last).toFixed(1)}" cy="${ys(pts[last]).toFixed(1)}" r="3"/>` : ""}</svg>`;
+}
+
+function openDrawer(key) {
+  const tool = findTool(key);
+  if (!tool) return;
+  if ($("drawer").classList.contains("hidden")) lastFocus = document.activeElement;
+  S.openKey = key;
+  writeHash();
+  const ch = changeText(tool.rc);
+  const was = tool.rc == null ? "not ranked" : `#${tool.rank + tool.rc}`;
   const gh = (tool.url || "").match(/^https?:\/\/github\.com\/([^/?#]+)\/([^/?#]+?)(?:\.git)?\/?$/);
   const repo = gh ? gh[2] : null;
-
   const cmds = repo ? detectInstallCmds(tool.tags, repo, tool.url) : [];
-  const desktop = gh ? `<div class="d-sec">
+  const spark = sparkline(key);
+  const picked = S.compare.includes(key);
+
+  $("drawerBody").innerHTML = `
+    <span class="d-cat" style="--c:${catCol(tool.cat)}"><i></i>${esc(catName(tool.cat))}</span>
+    <h2 class="d-title" id="dTitle">${esc(tool.name)}</h2>
+    <p class="d-desc">${esc(tool.desc) || "No description."}</p>
+    <div class="d-stats hidden" id="dStats"></div>
+    <div class="d-grid">
+      <div><span>${tool.hn ? "Points" : "Stars"}</span><b>${fmtNum(tool.score)}</b></div>
+      <div><span>Language</span><b>${esc(tool.lang || "–")}</b></div>
+      <div><span>Rank in category</span><b>#${tool.rank ?? "–"}</b></div>
+      <div><span>Previous collection</span><b>${esc(was)} <small class="${ch.cls}">${ch.txt}</small></b></div>
+    </div>
+    ${spark ? `<div class="d-sec"><h3>${tool.hn ? "Points" : "Stars"} over the last ${S.steps.length} collections</h3>${spark}</div>` : ""}
+    <div class="acts">
+      <button class="btn btn--ghost" id="cmpToggle" type="button" aria-pressed="${picked}">${picked ? "Remove from comparison" : "Add to comparison"}</button>
+      <button class="btn btn--ghost" id="shareBtn" type="button">Copy link to this tool</button>
+    </div>
+    ${cmds.length ? `<div class="d-sec"><h3>Install</h3>${cmds.map((c) => `<div class="cmd"><code>${esc(c)}</code><button type="button" data-copy="${esc(c)}">Copy</button></div>`).join("")}</div>` : ""}
+    ${gh ? `<div class="d-sec">
       <h3>On this Mac</h3>
       <div class="acts">
         <button class="btn btn--ghost" id="cloneBtn" type="button">Clone to ~/tools/${esc(repo)}</button>
@@ -283,31 +668,24 @@ function openDrawer(tool) {
       </div>
       <div class="result hidden" id="result"></div>
       ${isWebview ? "" : `<p class="note">These work in the ToolRadar desktop app.</p>`}
-    </div>` : "";
-
-  $("drawerBody").innerHTML = `
-    <span class="d-cat" style="--c:${colourOf(cat)}"><i></i>${esc(cat.name)}</span>
-    <h2 class="d-title" id="dTitle">${esc(tool.name)}</h2>
-    <p class="d-desc">${esc(tool.description) || "No description."}</p>
-    <div class="d-stats hidden" id="dStats"></div>
-    <div class="d-grid">
-      <div><span>${tool.source === "HackerNews" ? "Points" : "Stars"}</span><b>${fmtNum(tool.score)}</b></div>
-      <div><span>Source</span><b>${esc(tool.source === "GitHub Trending" ? "GitHub Trending" : tool.source)}</b></div>
-      <div><span>Rank in category</span><b>#${tool.rank}</b></div>
-      <div><span>Last week</span><b>${esc(was)} <small class="${ch.cls}">${ch.txt}</small></b></div>
-    </div>
-    ${(tool.tags || []).length ? `<div class="tags">${tool.tags.map((t) => `<span class="tag">${esc(t)}</span>`).join("")}</div>` : ""}
-    ${cmds.length ? `<div class="d-sec"><h3>Install</h3>${cmds.map((c) => `<div class="cmd"><code>${esc(c)}</code><button type="button" data-copy="${esc(c)}">Copy</button></div>`).join("")}</div>` : ""}
-    ${desktop}
+    </div>` : ""}
     ${isWebUrl(tool.url) ? `<a class="btn d-open" id="dOpen" href="${esc(tool.url)}" target="_blank" rel="noopener noreferrer">Open ${gh ? "on GitHub" : "the page"}</a>` : ""}
   `;
 
-  $("drawerBody").querySelectorAll("[data-copy]").forEach((b) => b.addEventListener("click", () => copyCmd(b.dataset.copy)));
+  const body = $("drawerBody");
+  body.querySelectorAll("[data-copy]").forEach((b) => b.addEventListener("click", () => copyCmd(b.dataset.copy)));
   $("dOpen")?.addEventListener("click", (e) => { if (window.pywebview) { e.preventDefault(); openUrl(tool.url); } });
+  $("cmpToggle").addEventListener("click", (e) => {
+    if (!toggleCompare(key)) return;
+    const on = S.compare.includes(key);
+    e.currentTarget.textContent = on ? "Remove from comparison" : "Add to comparison";
+    e.currentTarget.setAttribute("aria-pressed", String(on));
+  });
+  $("shareBtn").addEventListener("click", () => copyCmd(location.href, "Link copied"));
 
   if (gh) {
     if (!isWebview) {
-      $("drawerBody").querySelectorAll(".acts button").forEach((b) => { b.disabled = true; });
+      body.querySelectorAll(".d-sec .acts button").forEach((b) => { b.disabled = true; });
     } else {
       $("desktopBtn").onclick = () => pywebview.api.open_in_github_desktop(tool.url);
       $("cloneBtn").onclick = () => runAction("cloneBtn", () => pywebview.api.clone_repo(tool.url).then((r) =>
@@ -316,13 +694,38 @@ function openDrawer(tool) {
       loadRepoInfo(tool.url);
     }
   }
+  $("drawer").classList.remove("hidden");
+  $("drawerClose").focus();
+}
 
+function openCompare() {
+  const tools = S.compare.map(findTool).filter(Boolean);
+  if (tools.length < 2) return;
+  if ($("drawer").classList.contains("hidden")) lastFocus = document.activeElement;
+  const rows = [
+    ["Category", (t) => esc(catName(t.cat))],
+    ["Stars or points", (t) => `${fmtNum(t.score)} ${unit(t)}`],
+    ["Rank in category", (t) => `#${t.rank ?? "–"}`],
+    ["Change", (t) => { const c = changeText(t.rc); return `<span class="${c.cls}">${c.txt || "same"}</span>`; }],
+    ["Language", (t) => esc(t.lang || "–")],
+    ["Source", (t) => esc(t.source || (t.hn ? "HackerNews" : "GitHub"))],
+  ];
+  $("drawerBody").innerHTML = `
+    <h2 class="d-title" id="dTitle">Comparing ${tools.length} tools</h2>
+    <div class="cmp" style="--n:${tools.length}">
+      <div class="cmp__row cmp__head"><span></span>${tools.map((t) => `<b style="--c:${catCol(t.cat)}"><i></i>${esc(t.name)}</b>`).join("")}</div>
+      ${rows.map(([label, f]) => `<div class="cmp__row"><span>${label}</span>${tools.map((t) => `<div>${f(t)}</div>`).join("")}</div>`).join("")}
+      ${S.steps.length > 1 ? `<div class="cmp__row"><span>Over ${S.steps.length} collections</span>${tools.map((t) => `<div>${sparkline(t.key, 110, 36) || "–"}</div>`).join("")}</div>` : ""}
+    </div>
+    <p class="note">Stars are GitHub stars and points are Hacker News points, so the two are not directly comparable.</p>`;
   $("drawer").classList.remove("hidden");
   $("drawerClose").focus();
 }
 
 function closeDrawer() {
   $("drawer").classList.add("hidden");
+  S.openKey = null;
+  writeHash();
   lastFocus?.focus?.();
 }
 
@@ -344,7 +747,6 @@ async function loadRepoInfo(url) {
     if (!info || info.error) return;
     const parts = [];
     if (info.forks != null) parts.push(`${fmtNum(info.forks)} forks`);
-    if (info.language) parts.push(esc(info.language));
     if (info.license) parts.push(esc(info.license));
     if (info.open_issues) parts.push(`${info.open_issues} open issues`);
     if (isWebUrl(info.homepage)) parts.push(`<a href="${esc(info.homepage)}" target="_blank" rel="noopener noreferrer" style="color:inherit">${esc(info.homepage)}</a>`);
@@ -381,6 +783,39 @@ async function loadGhState(url, repo) {
   } catch (_) {}
 }
 
+// ── Shareable state in the address (#cat=ai&lang=Go&tool=…) ──
+let applyingHash = false;
+function writeHash() {
+  if (!S.steps.length || applyingHash) return;
+  const p = new URLSearchParams();
+  if (S.cat) p.set("cat", S.cat);
+  if (S.lang) p.set("lang", S.lang);
+  if (S.query) p.set("q", S.query);
+  if (S.step !== S.steps.length - 1) p.set("week", S.steps[S.step].key);
+  if (!S.trails) p.set("trails", "off");
+  if (S.compare.length) p.set("compare", S.compare.join(" "));
+  if (S.openKey) p.set("tool", S.openKey);
+  const h = p.toString();
+  const next = location.pathname + location.search + (h ? "#" + h : "");
+  if (next !== location.pathname + location.search + location.hash) history.replaceState(null, "", next);
+}
+
+function readHash() {
+  const p = new URLSearchParams(location.hash.slice(1));
+  const all = new Set(S.steps.flatMap((st) => [...st.tools.keys()]));
+  const ids = new Set(S.steps.flatMap((st) => [...st.tools.values()].map((t) => t.cat)));
+  const w = S.steps.findIndex((st) => st.key === p.get("week"));
+  S.step = w >= 0 ? w : S.steps.length - 1;
+  S.cat = ids.has(p.get("cat")) ? p.get("cat") : null;
+  S.lang = p.get("lang") || null;
+  S.query = p.get("q") || "";
+  $("search").value = S.query;
+  S.trails = p.get("trails") !== "off";
+  S.compare = (p.get("compare") || "").split(" ").filter((k) => all.has(k)).slice(0, 3);
+  const tool = p.get("tool");
+  if (tool && all.has(tool)) setTimeout(() => openDrawer(tool), 0);
+}
+
 // ── Collect again (desktop only) ──────────────────────────────
 async function refresh() {
   if (HOSTED) { toast("This page collects a new list every Monday"); return; }
@@ -410,40 +845,86 @@ async function refresh() {
 }
 
 // ── Events ────────────────────────────────────────────────────
-const tip = $("tip");
-$("radar").addEventListener("click", (e) => {
+const radar = $("radar");
+radar.addEventListener("click", (e) => {
+  const g = e.target.closest("g.pt");
+  if (g) { S.focus = g.dataset.key; openDrawer(g.dataset.key); return; }
   const el = e.target.closest("[data-cat]");
-  if (!el) return;
-  if (el.classList.contains("dot")) openDrawer(toolFrom(el));
-  else selectCat(el.dataset.cat);
+  if (el && !S.cat) setCat(el.dataset.cat);
 });
-$("radar").addEventListener("mousemove", (e) => {
-  const el = e.target.closest(".dot");
-  if (!el) { tip.classList.remove("show"); return; }
-  const t = toolFrom(el);
-  const wrap = $("radar").parentElement.getBoundingClientRect();
-  const box = el.getBoundingClientRect();
-  tip.innerHTML = `<b>${esc(t.name)}</b><span>${fmtNum(t.score)} ${unit(t)}</span>`;
-  tip.style.left = `${box.left + box.width / 2 - wrap.left}px`;
-  tip.style.top = `${box.top - wrap.top}px`;
-  tip.classList.add("show");
+radar.addEventListener("mousemove", (e) => {
+  const g = e.target.closest("g.pt");
+  if (g) showTip(g.dataset.key); else hideTip();
 });
-$("radar").addEventListener("mouseleave", () => tip.classList.remove("show"));
+radar.addEventListener("mouseleave", hideTip);
+radar.addEventListener("keydown", (e) => {
+  const map = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down" };
+  if (map[e.key]) { e.preventDefault(); keyMove(map[e.key]); return; }
+  if ((e.key === "Enter" || e.key === " ") && S.focus) { e.preventDefault(); openDrawer(S.focus); return; }
+  if (e.key === "Escape" && S.cat) { e.preventDefault(); setCat(S.cat); radar.focus(); }
+});
+radar.addEventListener("blur", hideTip);
 
+$("backBtn").addEventListener("click", () => setCat(S.cat));
 $("legend").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-cat]");
-  if (b) selectCat(b.dataset.cat);
+  if (b) setCat(b.dataset.cat);
+});
+$("langs").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-lang]");
+  if (!b) return;
+  S.lang = S.lang === b.dataset.lang ? null : b.dataset.lang;
+  if (S.lang) S.cat = null;
+  render();
 });
 $("panel").addEventListener("click", (e) => {
-  if (e.target.id === "more") { showAll = !showAll; renderPanel(); return; }
-  const b = e.target.closest("button[data-cat]");
-  if (b) openDrawer(toolFrom(b));
+  if (e.target.id === "more") { S.showAll = !S.showAll; renderPanel(); return; }
+  const b = e.target.closest("button[data-key]");
+  if (b) openDrawer(b.dataset.key);
 });
+$("panel").addEventListener("mouseover", (e) => {
+  const b = e.target.closest("button[data-key]");
+  if (b) showTip(b.dataset.key);
+});
+$("panel").addEventListener("mouseleave", hideTip);
+$("panel").addEventListener("focusin", (e) => {
+  const b = e.target.closest("button[data-key]");
+  if (b) showTip(b.dataset.key);
+});
+$("panel").addEventListener("focusout", hideTip);
+$("meta").addEventListener("click", (e) => { if (e.target.id === "toLatest") setStep(S.steps.length - 1); });
+
 $("search").addEventListener("input", (e) => {
-  query = e.target.value.trim();
-  if (query) selected = null;
-  renderRadar(); renderLegend(); renderPanel();
+  S.query = e.target.value.trim();
+  if (S.query) S.cat = null;
+  render();
 });
+$("weekRange").addEventListener("input", (e) => { stopPlay(); setStep(Number(e.target.value)); });
+$("trailBtn").addEventListener("click", () => { S.trails = !S.trails; render(); });
+
+function stopPlay() {
+  clearInterval(playTimer); playTimer = null;
+  $("playBtn").textContent = "Play";
+  $("playBtn").setAttribute("aria-pressed", "false");
+}
+$("playBtn").addEventListener("click", () => {
+  if (playTimer) { stopPlay(); return; }
+  $("playBtn").textContent = "Pause";
+  $("playBtn").setAttribute("aria-pressed", "true");
+  if (S.step === S.steps.length - 1) setStep(0);
+  playTimer = setInterval(() => {
+    if (S.step >= S.steps.length - 1) { stopPlay(); return; }
+    setStep(S.step + 1);
+  }, REDUCED ? 2000 : 1300);
+});
+
+$("trayItems").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-remove]");
+  if (b) toggleCompare(b.dataset.remove);
+});
+$("compareBtn").addEventListener("click", openCompare);
+$("trayClear").addEventListener("click", () => { S.compare = []; renderTray(); renderRadar(); writeHash(); });
+
 $("refreshBtn").addEventListener("click", refresh);
 $("emptyFetchBtn").addEventListener("click", refresh);
 $("drawerClose").addEventListener("click", closeDrawer);
@@ -451,11 +932,18 @@ $("drawerScrim").addEventListener("click", closeDrawer);
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !$("drawer").classList.contains("hidden")) closeDrawer();
 });
+window.addEventListener("hashchange", () => {
+  if (!S.steps.length) return;
+  applyingHash = true;
+  readHash();
+  applyingHash = false;
+  render();
+});
 
 let resizeTimer;
 window.addEventListener("resize", () => {
   clearTimeout(resizeTimer);
-  resizeTimer = setTimeout(() => { if (data) renderRadar(); }, 150);
+  resizeTimer = setTimeout(() => { if (S.steps.length) renderRadar(); }, 150);
 });
 
 detectWebview();

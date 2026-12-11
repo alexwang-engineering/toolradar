@@ -40,7 +40,17 @@ no server behind it, so the on-demand Refresh button is only in the desktop app.
   - `GET /api/refresh` — triggers a background rescrape
   - `GET /api/status` — scraper status
 - `app.py` — wraps the server in a native macOS window via `pywebview`, so it runs as a standalone desktop app instead of "open a browser tab." External tool links open in an in-app child window.
-- `web/` — frontend (`index.html`, `styles.css`, `app.js`). A radar shows every tool as a dot: its sector is its category and its distance from the centre is its stars or points on a log scale; a ring marks tools that climbed this week. Choosing a sector lists that category; search highlights matching dots; a drawer shows a tool's details, install commands and, in the desktop app, clone, star and watch actions. Fonts (Fira Sans, Source Serif 4, SIL Open Font License) are bundled in `web/fonts/` so the app works offline.
+- `web/` — frontend (`index.html`, `styles.css`, `app.js`). A radar shows every tool as a dot: its sector is its category and its distance from the centre is its stars or points on a log scale. Fonts (Fira Sans, Source Serif 4, SIL Open Font License) are bundled in `web/fonts/` so the app works offline. Interactions:
+  - hovering a list row lights its dot and the other way round;
+  - choosing a sector opens it into a wide fan with names on the largest tools;
+  - a sweep line lights the dots on first load (skipped when the system asks for reduced motion);
+  - trails show where each tool was in the previous collection, and a ring marks tools that climbed;
+  - a week slider (with Play) steps through up to 12 saved collections;
+  - language chips filter the radar and the list;
+  - up to three tools can be compared side by side, with their stars over time;
+  - the radar works from the keyboard (arrow keys, Enter, Escape) and announces each tool to screen readers;
+  - the address keeps the current view (category, language, search, week, comparison, open tool), so a link opens the same view.
+- `history.py` — keeps one snapshot per ISO week (the last 12) in `data/history.json`, used by the trails and the week slider. The desktop app updates it after each successful collection; the web workflow updates it after each fresh weekly collection.
 - `data/tools.json` — the scraped + ranked output; auto-refreshes if older than 7 days.
 
 Results are grouped into categories (Dev Tools & Libraries, AI & Productivity, Learning Resources, Design & Media, DevOps & Infrastructure, Data & Analytics, Security & Privacy, Mobile & Desktop Apps), ranked by total engagement within each category.
