@@ -20,19 +20,36 @@
       <button class="btn btn--ghost desktop-only" id="refreshBtn" type="button">Collect again</button>
     </header>
 
-    <div class="radar-wrap">
-      <svg class="radar" id="radar" viewBox="0 0 800 720" role="img" aria-labelledby="radarTitle radarDesc">
-        <title id="radarTitle">Radar of developer tools by category</title>
-        <desc id="radarDesc">Each dot is a tool. Its sector is its category; further from the centre means more GitHub stars or Hacker News points, on a log scale. A ring around a dot means it climbed this week.</desc>
-        <g id="radarGrid"></g>
-        <g id="radarDots"></g>
-        <g id="radarLabels"></g>
-      </svg>
-      <div class="tip" id="tip" role="status" aria-live="polite"></div>
+    <div class="controls" id="controls">
+      <div class="weeks hidden" id="weeks">
+        <label for="weekRange">Week</label>
+        <input type="range" id="weekRange" min="0" max="0" step="1" value="0">
+        <output id="weekLabel" for="weekRange"></output>
+        <button class="chip" id="playBtn" type="button" aria-pressed="false">Play</button>
+      </div>
+      <button class="chip hidden" id="trailBtn" type="button" aria-pressed="true">Movement trails</button>
     </div>
 
-    <p class="key">Each dot is a tool. Further out means more stars or points (log scale). A ring means it climbed this week. Choose a sector, or a category below, to list it.</p>
+    <div class="radar-wrap" id="radarWrap">
+      <button class="chip back hidden" id="backBtn" type="button">All categories</button>
+      <svg class="radar" id="radar" viewBox="0 0 800 720" tabindex="0" role="application"
+           aria-roledescription="radar" aria-labelledby="radarTitle" aria-describedby="radarHelp">
+        <title id="radarTitle">Radar of developer tools by category</title>
+        <g id="radarGrid"></g>
+        <g id="radarTrails"></g>
+        <g id="radarDots"></g>
+        <g id="radarNames"></g>
+        <g id="radarLabels"></g>
+        <line class="sweep-line" id="sweepLine" x1="400" y1="360" x2="400" y2="70"/>
+      </svg>
+      <div class="tip" id="tip" aria-hidden="true"></div>
+    </div>
+    <p class="sr-only" id="radarHelp">Each dot is a tool: its sector is its category and its distance from the centre is its stars or points on a log scale. Use the arrow keys to move between tools, Enter to open one, and Escape to go back.</p>
+    <p class="sr-only" id="announce" role="status" aria-live="polite"></p>
+
+    <p class="key" id="key">Each dot is a tool; further out means more stars or points (log scale). A ring means it climbed, a line shows where it was before. Choose a sector to zoom in, or use the arrow keys.</p>
     <div class="legend" id="legend" role="group" aria-label="Categories"></div>
+    <div class="langs" id="langs" role="group" aria-label="Languages"></div>
   </section>
 
   <aside class="side" aria-label="Tool list">
@@ -45,9 +62,15 @@
   </aside>
 </div>
 
+<div class="tray hidden" id="tray" role="region" aria-label="Compare">
+  <div class="tray__items" id="trayItems"></div>
+  <button class="btn" id="compareBtn" type="button">Compare</button>
+  <button class="icon-btn" id="trayClear" type="button" aria-label="Clear the comparison">×</button>
+</div>
+
 <div class="drawer hidden" id="drawer" role="dialog" aria-modal="true" aria-labelledby="dTitle">
   <div class="drawer__scrim" id="drawerScrim"></div>
-  <div class="drawer__panel">
+  <div class="drawer__panel" id="drawerPanel">
     <button class="icon-btn drawer__close" id="drawerClose" type="button" aria-label="Close">×</button>
     <div id="drawerBody"></div>
   </div>

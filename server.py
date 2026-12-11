@@ -20,6 +20,8 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlparse
 
+import history
+
 PORT      = 8742
 HOST      = "127.0.0.1"
 BASE_DIR  = Path(__file__).parent
@@ -36,6 +38,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def do_GET(self):
         path = urlparse(self.path).path
         if   path == "/api/tools":   self._tools()
+        elif path == "/api/history": self._history()
         elif path == "/api/refresh": self._refresh()
         elif path == "/api/status":  self._status()
         else:                        super().do_GET()
@@ -50,6 +53,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 "last_updated": None, "total_tools": 0,
                 "categories": [], "suggestion_of_the_day": None,
             }).encode()
+        self._send_json(200, body)
+
+    def _history(self):
+        hist = DATA_FILE.parent / "history.json"
+        body = hist.read_bytes() if hist.exists() else b'{"weeks":[]}'
         self._send_json(200, body)
 
     def _refresh(self):
@@ -68,6 +76,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 )
                 if r.returncode != 0:
                     _state["last_error"] = r.stderr[:300]
+                else:
+                    history.update(DATA_FILE, DATA_FILE.parent / "history.json")
             except Exception as e:
                 _state["last_error"] = str(e)
             finally:
