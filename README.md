@@ -20,6 +20,58 @@ If a scrape fails or comes back nearly empty, `tools/check_results.py` keeps
 the last good results instead of publishing a blank page. The hosted page has
 no server behind it, so the on-demand Refresh button is only in the desktop app.
 
+## A tour
+
+Real screenshots of the [web version](https://alexwang-engineering.github.io/toolradar/)
+with the collection of 11 December 2026 (170 tools). The list changes every
+Monday, so the page you open will show different tools.
+
+### The radar
+
+Each dot is a tool. Its sector is its category and its distance from the centre
+is its stars or points on a log scale. A ring marks a tool that climbed since
+the previous collection, and a short line shows where it was before. On the
+right: a pick of the day and the tools that climbed most.
+
+![The radar with eight category sectors, 170 tools as coloured dots, and on the right the pick of the day and the list of tools climbing since 21 July](docs/screenshots/radar.jpg)
+
+Hovering a row lights its dot, and hovering a dot lights its row:
+
+![Hovering greensock/GSAP in the list lights its dot on the radar with a label "greensock/GSAP 32.1k stars"](docs/screenshots/hover.jpg)
+
+### One category at a time
+
+Choosing a sector opens it into a wide fan with names on the largest tools, and
+the list on the right becomes that category, ranked:
+
+![The AI & Productivity sector opened as a fan, names on the biggest tools, and the category's 30 tools ranked on the right](docs/screenshots/category.jpg)
+
+Language chips filter the radar and the list together:
+
+![Python selected: 29 matches across every category, with the other dots faded on the radar](docs/screenshots/language.jpg)
+
+### A tool
+
+<img src="docs/screenshots/tool-panel.jpg" width="340" align="right" alt="The tool panel for greensock/GSAP: stars 32.1k, language JavaScript, rank 5 in its category, up 25 places since the previous collection, a small chart of stars, buttons to compare and copy a link, install commands and Open on GitHub">
+
+Opening a tool shows its stars, language, rank in its category and how far it
+moved since the previous collection, with its stars over the saved collections.
+Up to three tools can be compared side by side. Install commands can be copied;
+the "On this Mac" buttons (clone, star, open in GitHub Desktop) work in the
+desktop app.
+
+The address keeps the current view (category, language, search, week,
+comparison, open tool), so a link opens exactly what you were looking at.
+
+<br clear="right">
+
+### On a phone
+
+<img src="docs/screenshots/phone.jpg" width="300" alt="ToolRadar on a phone: the title, the week slider and a smaller radar with short sector names">
+
+The layout stacks into one column, and the sector names shorten to fit.
+
+
 ## Highlights
 
 - Collects from four source families, then normalises, deduplicates and ranks
