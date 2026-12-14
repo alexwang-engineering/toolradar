@@ -87,7 +87,7 @@ body.hosted .desktop-only { display: none !important; }
 .search input { width: 100%; background: var(--bg); border: 1px solid var(--ring); border-radius: 10px; padding: 11px 14px; }
 .search input::placeholder { color: #7f98a0; }
 .side h2 { font: 600 28px/1.15 var(--serif); }
-.side h3 { font-size: 14px; font-weight: 600; color: var(--mute); margin: 18px 0 6px; }
+.side h3, .side h2.side__sub { font-size: 14px; font-weight: 600; color: var(--mute); margin: 18px 0 6px; }
 .sub { color: var(--mute); font-size: 14px; margin-top: 4px; }
 .side__foot { margin-top: auto; font-size: 13px; color: var(--mute); }
 

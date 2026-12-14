@@ -514,7 +514,7 @@ function renderPanel() {
       <p>${esc(s.description || "")}</p>
       <div class="row">${isWebUrl(s.url) ? `<a class="btn" href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">Open</a>` : ""}<span class="sub">${esc(s.category || "")}${s.score ? `, ${fmtNum(s.score)} ${s.source === "HackerNews" ? "points" : "stars"}` : ""}</span></div>
     </div>` : "")
-    + `<h3>Climbing ${since}</h3>`
+    + `<h2 class="side__sub">Climbing ${since}</h2>`
     + (climbers.length ? `<ul class="list">${climbers.map(row).join("")}</ul>`
                        : `<p class="sub">${prev ? "Nothing climbed in its category." : "Movement shows from the second collection onwards."}</p>`);
 }
