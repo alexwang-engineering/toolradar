@@ -1,7 +1,10 @@
 name: Web page
 
 # Publishes the real frontend (web/) to GitHub Pages together with a results
-# file. Once a week it runs the scraper first, so the page stays current.
+# file. Twice a week it runs the scraper first, so the page stays current.
+# GitHub runs scheduled workflows on a best-effort basis and can skip one
+# (the Monday 14 December 2026 run never started), so Thursday is a second
+# chance; both runs in a week update that week's snapshot.
 # If a scrape fails or returns too little, the last saved results are used.
 
 on:
@@ -9,6 +12,7 @@ on:
     branches: [main]
   schedule:
     - cron: "17 5 * * 1"
+    - cron: "17 5 * * 4"
   workflow_dispatch:
 
 permissions:

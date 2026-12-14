@@ -14,7 +14,7 @@ A local tool/resource discovery app. Scrapes GitHub Trending, GitHub Topics, Hac
 **https://alexwang-engineering.github.io/toolradar/**
 
 This is the same frontend as the desktop app, published by the
-`Web page` workflow. Every Monday the workflow runs the scraper and
+`Web page` workflow. Every Monday and Thursday the workflow runs the scraper and
 republishes the page, so the list stays current without anyone touching it.
 If a scrape fails or comes back nearly empty, `tools/check_results.py` keeps
 the last good results instead of publishing a blank page. The hosted page has
@@ -24,7 +24,7 @@ no server behind it, so the on-demand Refresh button is only in the desktop app.
 
 Real screenshots of the [web version](https://alexwang-engineering.github.io/toolradar/)
 with the collection of 11 December 2026 (170 tools). The list changes every
-Monday, so the page you open will show different tools.
+Monday and Thursday, so the page you open will show different tools.
 
 ### The radar
 
