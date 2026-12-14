@@ -313,7 +313,7 @@ function renderMeta() {
   el.classList.toggle("stale", days >= 8);
   el.innerHTML = `${total} developer tools, collected on ${esc(date)} (${ago}).`
     + (days >= 8 ? ` <b>This list is older than a week.</b>` : "")
-    + (HOSTED ? " A new list is collected every Monday." : "");
+    + (HOSTED ? " A new list is collected every Monday and Thursday." : "");
 }
 
 function renderControls() {
@@ -818,7 +818,7 @@ function readHash() {
 
 // ── Collect again (desktop only) ──────────────────────────────
 async function refresh() {
-  if (HOSTED) { toast("This page collects a new list every Monday"); return; }
+  if (HOSTED) { toast("This page collects a new list every Monday and Thursday"); return; }
   const btns = [$("refreshBtn"), $("emptyFetchBtn")];
   btns.forEach((b) => { b.disabled = true; b.classList.add("loading"); });
   toast("Collecting… about a minute", 60000);
