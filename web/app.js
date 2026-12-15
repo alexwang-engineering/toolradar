@@ -539,7 +539,8 @@ function renderTray() {
   $("tray").classList.toggle("hidden", !S.compare.length);
   $("trayItems").innerHTML = S.compare.map((k) => {
     const t = findTool(k);
-    return `<span class="tray__item" style="--c:${catCol(t?.cat)}"><i></i>${esc(t?.name || k)}<button type="button" data-remove="${esc(k)}" aria-label="Remove ${esc(t?.name || k)} from the comparison">×</button></span>`;
+    // Let "owner/repo" names wrap after the slash on narrow screens.
+    return `<span class="tray__item" style="--c:${catCol(t?.cat)}"><i></i><span>${esc(t?.name || k).replace(/\//g, "/<wbr>")}</span><button type="button" data-remove="${esc(k)}" aria-label="Remove ${esc(t?.name || k)} from the comparison">×</button></span>`;
   }).join("");
   $("compareBtn").disabled = S.compare.length < 2;
   $("compareBtn").textContent = S.compare.length < 2 ? "Add one more to compare" : `Compare ${S.compare.length}`;
@@ -561,7 +562,11 @@ function showTip(key) {
   const wrap = $("radarWrap").getBoundingClientRect();
   const box = g.querySelector(".dot").getBoundingClientRect();
   tip.innerHTML = `<b>${esc(t.name)}</b><span>${fmtNum(t.score)} ${unit(t)}</span>`;
-  tip.style.left = `${box.left + box.width / 2 - wrap.left}px`;
+  // Centre the tip on the dot, but keep it inside the radar so it never makes
+  // the page wider than a phone screen.
+  const half = tip.offsetWidth / 2;
+  const centre = box.left + box.width / 2 - wrap.left;
+  tip.style.left = `${Math.max(half + 4, Math.min(wrap.width - half - 4, centre))}px`;
   tip.style.top = `${box.top - wrap.top}px`;
   tip.classList.add("show");
 }

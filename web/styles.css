@@ -71,8 +71,8 @@ body.hosted .desktop-only { display: none !important; }
 @keyframes sweep { 0% { opacity: .9; transform: rotate(0deg); } 92% { opacity: .9; } 100% { opacity: 0; transform: rotate(360deg); } }
 @keyframes light { from { opacity: 0; } to { opacity: 1; } }
 @keyframes fade { from { opacity: 0; } }
-.tip { position: absolute; pointer-events: none; background: #061722; border: 1px solid var(--ring); border-radius: 8px; padding: 6px 10px; font-size: 13px; white-space: nowrap; transform: translate(-50%, calc(-100% - 12px)); opacity: 0; transition: opacity .12s; }
-.tip.show { opacity: 1; }
+.tip { position: absolute; left: 0; top: 0; max-width: calc(100% - 8px); overflow: hidden; text-overflow: ellipsis; visibility: hidden; pointer-events: none; background: #061722; border: 1px solid var(--ring); border-radius: 8px; padding: 6px 10px; font-size: 13px; white-space: nowrap; transform: translate(-50%, calc(-100% - 12px)); opacity: 0; transition: opacity .12s, visibility .12s; }
+.tip.show { opacity: 1; visibility: visible; }
 .tip b { font-weight: 500; }
 .tip span { color: var(--mute); margin-left: 6px; }
 
@@ -169,8 +169,15 @@ body.hosted .desktop-only { display: none !important; }
 
 /* ── Compare ──────────────────────────────────── */
 .tray { position: fixed; right: 18px; bottom: 18px; z-index: 15; display: flex; align-items: center; gap: 10px; background: #061722; border: 1px solid var(--ring); border-radius: 14px; padding: 8px 8px 8px 14px; box-shadow: 0 12px 32px -12px rgba(0,0,0,.6); max-width: calc(100vw - 24px); }
-.tray__items { display: flex; gap: 8px; flex-wrap: wrap; }
-.tray__item { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+.tray__items { display: flex; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.tray__item { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; min-width: 0; overflow-wrap: anywhere; }
+.tray > .btn, .tray > .icon-btn { flex-shrink: 0; white-space: nowrap; }
+@media (max-width: 480px) {
+  /* Phones: the chosen tools get their own row above the buttons. */
+  .tray { left: 12px; right: 12px; flex-wrap: wrap; }
+  .tray__items { flex: 1 1 100%; }
+  .tray > .btn { flex: 1; justify-content: center; text-align: center; }
+}
 .tray__item i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
 .tray__item button { background: none; border: 0; color: var(--mute); cursor: pointer; font-size: 16px; padding: 0 2px; }
 .cmp { display: grid; gap: 1px; background: var(--ring); border: 1px solid var(--ring); border-radius: 12px; overflow: hidden; margin-top: 16px; }
