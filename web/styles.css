@@ -34,6 +34,7 @@ button, input { font: inherit; color: inherit; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .hidden { display: none !important; }
 body.hosted .desktop-only { display: none !important; }
+body:not(.hosted) .hosted-only { display: none !important; }
 
 /* ── Layout ───────────────────────────────────── */
 .shell { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(360px, 1fr); height: 100vh; }

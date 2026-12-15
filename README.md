@@ -20,6 +20,11 @@ If a scrape fails or comes back nearly empty, `tools/check_results.py` keeps
 the last good results instead of publishing a blank page. The hosted page has
 no server behind it, so the on-demand Refresh button is only in the desktop app.
 
+To hear about new tools without opening the page, add
+**https://alexwang-engineering.github.io/toolradar/feed.xml** to a feed reader.
+`feed.py` writes it from the saved history when the page is published: one
+entry per collection, listing the tools that were not in the one before.
+
 ## A tour
 
 Real screenshots of the [web version](https://alexwang-engineering.github.io/toolradar/)
