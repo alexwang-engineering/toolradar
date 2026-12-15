@@ -657,7 +657,7 @@ function openDrawer(key) {
       <button class="btn btn--ghost" id="cmpToggle" type="button" aria-pressed="${picked}">${picked ? "Remove from comparison" : "Add to comparison"}</button>
       <button class="btn btn--ghost" id="shareBtn" type="button">Copy link to this tool</button>
     </div>
-    ${cmds.length ? `<div class="d-sec"><h3>Install</h3>${cmds.map((c) => `<div class="cmd"><code>${esc(c)}</code><button type="button" data-copy="${esc(c)}">Copy</button></div>`).join("")}</div>` : ""}
+    ${cmds.length ? `<div class="d-sec"><h3>Install</h3>${cmds.map((c) => `<div class="cmd"><code tabindex="0">${esc(c)}</code><button type="button" data-copy="${esc(c)}">Copy</button></div>`).join("")}</div>` : ""}
     ${gh ? `<div class="d-sec">
       <h3>On this Mac</h3>
       <div class="acts">
