@@ -23,3 +23,12 @@ jobs:
       - run: python -m compileall -q app.py safety.py scraper.py server.py make_icon.py tools
       - run: python -m json.tool data/tools.json > /dev/null
       - run: python -m pytest -q
+      # The web page is plain HTML and JavaScript with no build step, so check
+      # that both still parse before the Pages workflow publishes them.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Check the web page
+        run: |
+          node --check web/app.js
+          npx --yes html-validate@9 web/index.html
