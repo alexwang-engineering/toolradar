@@ -212,7 +212,7 @@ def fetch_hackernews() -> list:
 
     cutoff = int((datetime.now() - timedelta(days=90)).timestamp())
 
-    # Only Show HN and Launch HN — these are actual project posts, not articles
+    # Only Show HN and Ask HN posts, not general stories or articles
     for tag in ("show_hn", "ask_hn"):
         try:
             r = requests.get(
