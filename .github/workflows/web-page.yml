@@ -69,11 +69,14 @@ jobs:
         if: steps.check.outputs.used == 'fresh'
         run: python history.py data/tools.json data/history.json
       - name: Assemble the page
+        env:
+          PAGE: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
         run: |
           mkdir _site
           cp -R web/. _site/
           cp data/tools.json _site/tools.json
           cp data/history.json _site/history.json
+          python feed.py data/history.json data/tools.json "$PAGE" > _site/feed.xml
       - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
