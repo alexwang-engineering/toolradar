@@ -137,6 +137,125 @@ def _categorize(name: str, desc: str, lang: str = "") -> str:
     return "Dev Tools & Libraries"
 
 
+# GitHub topics searched for tools, each with the category it stands for.
+_TOPIC_CATEGORIES = [
+    # Dev Tools
+    ("command-line-interface",   "Dev Tools & Libraries"),
+    ("developer-tools",          "Dev Tools & Libraries"),
+    ("vscode-extension",         "Dev Tools & Libraries"),
+    ("terminal",                 "Dev Tools & Libraries"),
+    ("neovim",                   "Dev Tools & Libraries"),
+    ("vim-plugin",               "Dev Tools & Libraries"),
+    ("package-manager",          "Dev Tools & Libraries"),
+    ("linter",                   "Dev Tools & Libraries"),
+    ("testing",                  "Dev Tools & Libraries"),
+    ("rest-api",                 "Dev Tools & Libraries"),
+    ("cli",                      "Dev Tools & Libraries"),
+    # AI
+    ("llm",                      "AI & Productivity"),
+    ("large-language-model",     "AI & Productivity"),
+    ("openai",                   "AI & Productivity"),
+    ("langchain",                "AI & Productivity"),
+    ("stable-diffusion",         "AI & Productivity"),
+    ("rag",                      "AI & Productivity"),
+    ("prompt-engineering",       "AI & Productivity"),
+    ("ollama",                   "AI & Productivity"),
+    ("ai-agent",                 "AI & Productivity"),
+    # DevOps
+    ("docker",                   "DevOps & Infrastructure"),
+    ("kubernetes",               "DevOps & Infrastructure"),
+    ("terraform",                "DevOps & Infrastructure"),
+    ("ansible",                  "DevOps & Infrastructure"),
+    ("self-hosted",              "DevOps & Infrastructure"),
+    ("monitoring",               "DevOps & Infrastructure"),
+    ("ci-cd",                    "DevOps & Infrastructure"),
+    ("observability",            "DevOps & Infrastructure"),
+    ("homelab",                  "DevOps & Infrastructure"),
+    # Security
+    ("security",                 "Security & Privacy"),
+    ("penetration-testing",      "Security & Privacy"),
+    ("cybersecurity",            "Security & Privacy"),
+    ("cryptography",             "Security & Privacy"),
+    ("privacy",                  "Security & Privacy"),
+    ("osint",                    "Security & Privacy"),
+    ("vulnerability-scanner",    "Security & Privacy"),
+    ("hacking",                  "Security & Privacy"),
+    # Data
+    ("database",                 "Data & Analytics"),
+    ("data-visualization",       "Data & Analytics"),
+    ("data-science",             "Data & Analytics"),
+    ("data-engineering",         "Data & Analytics"),
+    ("sql",                      "Data & Analytics"),
+    ("time-series",              "Data & Analytics"),
+    ("apache-kafka",             "Data & Analytics"),
+    ("clickhouse",               "Data & Analytics"),
+    # Design
+    ("design-system",            "Design & Media"),
+    ("css-framework",            "Design & Media"),
+    ("tailwindcss",              "Design & Media"),
+    ("animation",                "Design & Media"),
+    ("icons",                    "Design & Media"),
+    ("ui-components",            "Design & Media"),
+    # Mobile
+    ("android",                  "Mobile & Desktop Apps"),
+    ("ios",                      "Mobile & Desktop Apps"),
+    ("flutter",                  "Mobile & Desktop Apps"),
+    ("react-native",             "Mobile & Desktop Apps"),
+    ("electron",                 "Mobile & Desktop Apps"),
+    ("swiftui",                  "Mobile & Desktop Apps"),
+    ("jetpack-compose",          "Mobile & Desktop Apps"),
+    # Learning
+    ("awesome",                  "Learning Resources"),
+    ("roadmap",                  "Learning Resources"),
+    ("interview",                "Learning Resources"),
+    ("algorithms",               "Learning Resources"),
+    ("system-design",            "Learning Resources"),
+    ("computer-science",         "Learning Resources"),
+]
+
+# More topics that only vote (they are not searched): a repo tagged with them
+# is a learning resource whatever topic search found it.
+_VOTE_ONLY_TOPICS = {
+    t: "Learning Resources"
+    for t in ("algorithm", "data-structures", "education", "tutorial", "tutorials",
+              "book", "books", "learning", "course", "courses", "interview-questions",
+              "leetcode", "cheatsheet", "cheatsheets")
+}
+_TOPIC_TO_CATEGORY = {**_VOTE_ONLY_TOPICS, **dict(_TOPIC_CATEGORIES)}
+
+
+def _is_curated_list(name: str, topics=()) -> bool:
+    """An "awesome" list: a list of links to other projects, not a tool."""
+    repo = name.split("/")[-1].lower()
+    return repo.startswith("awesome") or "awesome-list" in topics
+
+
+def _categorize_repo(name: str, desc: str, lang: str, topics: list, searched_cat: str) -> str:
+    """Category for a repo found by topic search.
+
+    The repo's own topics vote (the topic it was found by counts once more),
+    so a repo tagged both "cryptography" and "algorithms", "data-structures"
+    lands in Learning rather than wherever the first search happened to find
+    it. Ties go to the description's keywords, then to the searched topic.
+    """
+    if _is_curated_list(name, topics):
+        return "Learning Resources"
+    votes: dict = {}
+    for t in topics:
+        cat = _TOPIC_TO_CATEGORY.get(t)
+        if cat:
+            votes[cat] = votes.get(cat, 0) + 1
+    votes[searched_cat] = votes.get(searched_cat, 0) + 1
+    best = max(votes.values())
+    tied = [c for c, v in votes.items() if v == best]
+    if len(tied) == 1:
+        return tied[0]
+    by_words = _categorize(name, desc, lang)
+    if by_words in tied:
+        return by_words
+    return searched_cat if searched_cat in tied else tied[0]
+
+
 def _score_label(score: int, source: str) -> str:
     if source in ("GitHub Trending", "GitHub"):
         if score >= 1_000_000: return f"⭐ {score/1_000_000:.1f}M"
@@ -190,7 +309,7 @@ def fetch_github_trending() -> list:
                         "description": desc or f"Trending {repo_lang} project",
                         "url":         f"https://github.com/{repo}",
                         "source":      "GitHub Trending",
-                        "category":    _categorize(repo, desc, repo_lang),
+                        "category":    "Learning Resources" if _is_curated_list(repo) else _categorize(repo, desc, repo_lang),
                         "score":       stars,
                         "score_label": _score_label(stars, "GitHub Trending"),
                         "tags":        [repo_lang] if repo_lang else [],
@@ -277,80 +396,7 @@ def fetch_github_topics() -> list:
         print("    [!] gh CLI not found — skipping")
         return []
 
-    topics = [
-        # Dev Tools
-        ("command-line-interface",   "Dev Tools & Libraries"),
-        ("developer-tools",          "Dev Tools & Libraries"),
-        ("vscode-extension",         "Dev Tools & Libraries"),
-        ("terminal",                 "Dev Tools & Libraries"),
-        ("neovim",                   "Dev Tools & Libraries"),
-        ("vim-plugin",               "Dev Tools & Libraries"),
-        ("package-manager",          "Dev Tools & Libraries"),
-        ("linter",                   "Dev Tools & Libraries"),
-        ("testing",                  "Dev Tools & Libraries"),
-        ("rest-api",                 "Dev Tools & Libraries"),
-        ("cli",                      "Dev Tools & Libraries"),
-        # AI
-        ("llm",                      "AI & Productivity"),
-        ("large-language-model",     "AI & Productivity"),
-        ("openai",                   "AI & Productivity"),
-        ("langchain",                "AI & Productivity"),
-        ("stable-diffusion",         "AI & Productivity"),
-        ("rag",                      "AI & Productivity"),
-        ("prompt-engineering",       "AI & Productivity"),
-        ("ollama",                   "AI & Productivity"),
-        ("ai-agent",                 "AI & Productivity"),
-        # DevOps
-        ("docker",                   "DevOps & Infrastructure"),
-        ("kubernetes",               "DevOps & Infrastructure"),
-        ("terraform",                "DevOps & Infrastructure"),
-        ("ansible",                  "DevOps & Infrastructure"),
-        ("self-hosted",              "DevOps & Infrastructure"),
-        ("monitoring",               "DevOps & Infrastructure"),
-        ("ci-cd",                    "DevOps & Infrastructure"),
-        ("observability",            "DevOps & Infrastructure"),
-        ("homelab",                  "DevOps & Infrastructure"),
-        # Security
-        ("security",                 "Security & Privacy"),
-        ("penetration-testing",      "Security & Privacy"),
-        ("cybersecurity",            "Security & Privacy"),
-        ("cryptography",             "Security & Privacy"),
-        ("privacy",                  "Security & Privacy"),
-        ("osint",                    "Security & Privacy"),
-        ("vulnerability-scanner",    "Security & Privacy"),
-        ("hacking",                  "Security & Privacy"),
-        # Data
-        ("database",                 "Data & Analytics"),
-        ("data-visualization",       "Data & Analytics"),
-        ("data-science",             "Data & Analytics"),
-        ("data-engineering",         "Data & Analytics"),
-        ("sql",                      "Data & Analytics"),
-        ("time-series",              "Data & Analytics"),
-        ("apache-kafka",             "Data & Analytics"),
-        ("clickhouse",               "Data & Analytics"),
-        # Design
-        ("design-system",            "Design & Media"),
-        ("css-framework",            "Design & Media"),
-        ("tailwindcss",              "Design & Media"),
-        ("animation",                "Design & Media"),
-        ("icons",                    "Design & Media"),
-        ("ui-components",            "Design & Media"),
-        # Mobile
-        ("android",                  "Mobile & Desktop Apps"),
-        ("ios",                      "Mobile & Desktop Apps"),
-        ("flutter",                  "Mobile & Desktop Apps"),
-        ("react-native",             "Mobile & Desktop Apps"),
-        ("electron",                 "Mobile & Desktop Apps"),
-        ("swiftui",                  "Mobile & Desktop Apps"),
-        ("jetpack-compose",          "Mobile & Desktop Apps"),
-        # Learning
-        ("awesome",                  "Learning Resources"),
-        ("roadmap",                  "Learning Resources"),
-        ("interview",                "Learning Resources"),
-        ("algorithms",               "Learning Resources"),
-        ("system-design",            "Learning Resources"),
-        ("computer-science",         "Learning Resources"),
-    ]
+    topics = _TOPIC_CATEGORIES
 
     for topic, cat in topics:
         try:
@@ -377,7 +423,8 @@ def fetch_github_topics() -> list:
                     "description": repo.get("description", "") or "",
                     "url":         repo.get("html_url", ""),
                     "source":      "GitHub",
-                    "category":    cat,
+                    "category":    _categorize_repo(repo.get("full_name", ""), repo.get("description", "") or "",
+                                                    lang, repo.get("topics", []) or [], cat),
                     "score":       stars,
                     "score_label": _score_label(stars, "GitHub"),
                     "tags":        [lang] if lang else [],
