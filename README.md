@@ -107,7 +107,10 @@ The layout stacks into one column, and the sector names shorten to fit.
   - language chips filter the radar and the list;
   - up to three tools can be compared side by side, with their stars over time;
   - the radar works from the keyboard (arrow keys, Enter, Escape) and announces each tool to screen readers;
+  - `/` jumps to search and Escape clears it; a skip link goes straight to the list, and while a tool or comparison is open the page behind it is inert, so Tab stays inside;
+  - tools that are new since the previous collection get their own list in the overview, and a "new" label in every list;
   - the address keeps the current view (category, language, search, week, comparison, open tool), so a link opens the same view.
+- `feed.py` — writes `feed.xml`, an Atom feed with one entry per weekly collection listing its new tools (hosted page only).
 - `history.py` — keeps one snapshot per ISO week (the last 12) in `data/history.json`, used by the trails and the week slider. The desktop app updates it after each successful collection; the web workflow updates it after each fresh weekly collection.
 - `data/tools.json` — the scraped + ranked output; auto-refreshes if older than 7 days.
 
