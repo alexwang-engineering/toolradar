@@ -7,7 +7,7 @@
 > 🚧 **Work in progress** — under active development, not feature-complete.
 > Feedback and review are welcome via GitHub issues.
 
-A local tool/resource discovery app. Scrapes GitHub Trending, GitHub Topics and Hacker News (Show HN and Ask HN), then ranks and categorizes what it finds. The desktop app collects when you ask; the web page collects twice a week.
+A local tool/resource discovery app. Scrapes GitHub Trending, GitHub Topics and Hacker News (Show HN), then ranks and categorizes what it finds. The desktop app collects when you ask; the web page collects twice a week.
 
 ## Try it in your browser
 
@@ -86,7 +86,7 @@ The layout stacks into one column, and the sector names shorten to fit.
 
 ## How it works
 
-- `scraper.py` — multi-source scraper. Pulls GitHub Trending (by language/timeframe), GitHub Topics and HN Algolia search (Show HN and Ask HN from the last 90 days), then deduplicates and ranks results by an engagement score.
+- `scraper.py` — multi-source scraper. Pulls GitHub Trending (by language/timeframe), GitHub Topics and HN Algolia search (Show HN posts from the last 90 days; Ask HN and Tell HN are questions, not tools, so they are skipped), then deduplicates and ranks results by an engagement score.
 - `server.py` — serves the frontend from `web/` and exposes a small JSON API:
   - `GET /api/tools` — returns `data/tools.json` (the current scrape/ranking output)
   - `GET /api/refresh` — triggers a background rescrape

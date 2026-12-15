@@ -118,3 +118,30 @@ def test_build_data_drops_unsuitable_tools(tmp_path, monkeypatch):
     names = [t["name"] for c in data["categories"] for t in c["tools"]]
     assert "htr-tech/nexphisher" not in names
     assert "owner/tool0" in names
+
+
+def test_hackernews_keeps_show_hn_and_drops_questions(monkeypatch):
+    asked = []
+
+    class Reply:
+        def __init__(self, hits):
+            self._hits = hits
+
+        def json(self):
+            return {"hits": self._hits}
+
+    def fake_get(url, params, timeout):
+        asked.append(params["tags"])
+        return Reply([
+            {"objectID": "1", "title": "Show HN: Bramble – Local-first password manager", "points": 120, "url": "https://github.com/o/bramble"},
+            {"objectID": "2", "title": "Tell HN: Something happened to my phone", "points": 300, "url": None},
+            {"objectID": "3", "title": "Ask HN: What do you use for notes?", "points": 90, "url": None},
+            {"objectID": "4", "title": "Show HN: A tiny Redis in Rust", "points": 80, "url": None},
+        ])
+
+    monkeypatch.setattr(scraper.requests, "get", fake_get)
+    monkeypatch.setattr(scraper.time, "sleep", lambda s: None)
+    tools = scraper.fetch_hackernews()
+    assert asked == ["story,show_hn"]
+    assert [t["name"] for t in tools] == ["Bramble – Local-first password manager", "A tiny Redis in Rust"]
+    assert tools[1]["url"] == "https://news.ycombinator.com/item?id=4"

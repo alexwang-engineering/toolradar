@@ -212,8 +212,9 @@ def fetch_hackernews() -> list:
 
     cutoff = int((datetime.now() - timedelta(days=90)).timestamp())
 
-    # Only Show HN and Ask HN posts, not general stories or articles
-    for tag in ("show_hn", "ask_hn"):
+    # Only Show HN posts: people showing something they built. Ask HN and
+    # Tell HN are questions and announcements, not tools, so they are left out.
+    for tag in ("show_hn",):
         try:
             r = requests.get(
                 "https://hn.algolia.com/api/v1/search_by_date",
@@ -230,11 +231,11 @@ def fetch_hackernews() -> list:
                     continue
                 seen.add(oid)
                 title = h.get("title", "").strip()
-                if not title:
+                if not title or re.match(r"^(Ask|Tell) HN\b", title, flags=re.I):
                     continue
                 pts  = h.get("points", 0)
                 link = h.get("url") or f"https://news.ycombinator.com/item?id={oid}"
-                clean = re.sub(r"^(Show|Launch|Ask) HN:\s*", "", title, flags=re.I).strip()
+                clean = re.sub(r"^(Show|Launch) HN:\s*", "", title, flags=re.I).strip()
                 tools.append({
                     "id":          f"hn_{oid}",
                     "name":        clean or title,
