@@ -1,0 +1,10 @@
+{
+  "name": "toolradar-web-checks",
+  "private": true,
+  "description": "Accessibility check for the web page in CI; not shipped with the app.",
+  "type": "module",
+  "devDependencies": {
+    "axe-core": "4.14.1",
+    "playwright": "1.66.0"
+  }
+}

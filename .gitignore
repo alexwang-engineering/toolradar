@@ -6,3 +6,4 @@ __pycache__/
 .DS_Store
 .claude/
 .pytest_cache/
+tools/a11y/node_modules/
