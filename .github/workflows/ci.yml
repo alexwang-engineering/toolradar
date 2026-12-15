@@ -11,7 +11,7 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -32,3 +32,8 @@ jobs:
         run: |
           node --check web/app.js
           npx --yes html-validate@9 web/index.html
+      - name: Check the web page with axe (phone and desktop, four states)
+        run: |
+          npm ci --prefix tools/a11y
+          (cd tools/a11y && npx playwright install --with-deps chromium)
+          node tools/a11y/check.mjs

@@ -12,3 +12,13 @@ updates:
     groups:
       github-actions:
         patterns: ["*"]
+  # The axe and Playwright versions used by tools/a11y/check.mjs.
+  - package-ecosystem: npm
+    directory: /tools/a11y
+    schedule:
+      interval: monthly
+      timezone: Europe/London
+    open-pull-requests-limit: 2
+    groups:
+      web-checks:
+        patterns: ["*"]
