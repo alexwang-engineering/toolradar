@@ -31,13 +31,13 @@
     </header>
 
     <div class="controls" id="controls">
-      <div class="weeks hidden" id="weeks">
+      <div class="weeks pending" id="weeks">
         <label for="weekRange">Week</label>
         <input type="range" id="weekRange" min="0" max="0" step="1" value="0">
-        <output id="weekLabel" for="weekRange"></output>
+        <output id="weekLabel" for="weekRange">00 Mmm 0000 (latest)</output>
         <button class="chip" id="playBtn" type="button" aria-pressed="false">Play</button>
       </div>
-      <button class="chip hidden" id="trailBtn" type="button" aria-pressed="true">Movement trails</button>
+      <button class="chip pending" id="trailBtn" type="button" aria-pressed="true">Movement trails</button>
     </div>
 
     <div class="radar-wrap" id="radarWrap">
@@ -62,7 +62,7 @@
     <div class="langs" id="langs" role="group" aria-label="Languages"></div>
   </section>
 
-  <aside class="side" aria-label="Tool list">
+  <aside class="side pending" id="side" aria-label="Tool list">
     <label class="search">
       <span class="sr-only">Search tools</span>
       <input type="search" id="search" placeholder="Search tools" autocomplete="off">
