@@ -29,6 +29,8 @@ body {
 h1, h2, h3, p { margin: 0; }
 button, input { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid var(--warn); outline-offset: 2px; }
+.skip { position: absolute; left: 12px; top: -60px; z-index: 50; padding: 10px 14px; border-radius: 10px; background: var(--warn); color: #10202b; font-weight: 600; text-decoration: none; }
+.skip:focus { top: 12px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .hidden { display: none !important; }
 body.hosted .desktop-only { display: none !important; }

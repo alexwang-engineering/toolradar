@@ -719,8 +719,7 @@ function openDrawer(key) {
       loadRepoInfo(tool.url);
     }
   }
-  $("drawer").classList.remove("hidden");
-  $("drawerClose").focus();
+  showDrawer();
 }
 
 function openCompare() {
@@ -743,11 +742,20 @@ function openCompare() {
       ${S.steps.length > 1 ? `<div class="cmp__row"><span>Over ${S.steps.length} collections</span>${tools.map((t) => `<div>${sparkline(t.key, 110, 36) || "–"}</div>`).join("")}</div>` : ""}
     </div>
     <p class="note">Stars are GitHub stars and points are Hacker News points, so the two are not directly comparable.</p>`;
+  showDrawer();
+}
+
+// The page behind the open drawer is inert, so Tab stays inside the dialog
+// and screen readers don't wander into it.
+const BEHIND_DRAWER = ["shell", "tray", "empty", "skip"];
+function showDrawer() {
   $("drawer").classList.remove("hidden");
+  for (const id of BEHIND_DRAWER) $(id)?.setAttribute("inert", "");
   $("drawerClose").focus();
 }
 
 function closeDrawer() {
+  for (const id of BEHIND_DRAWER) $(id)?.removeAttribute("inert");
   $("drawer").classList.add("hidden");
   S.openKey = null;
   writeHash();
@@ -839,6 +847,7 @@ function readHash() {
   S.compare = (p.get("compare") || "").split(" ").filter((k) => all.has(k)).slice(0, 3);
   const tool = p.get("tool");
   if (tool && all.has(tool)) setTimeout(() => openDrawer(tool), 0);
+  else if (S.openKey) closeDrawer();
 }
 
 // ── Collect again (desktop only) ──────────────────────────────
@@ -958,6 +967,7 @@ $("trayClear").addEventListener("click", () => { S.compare = []; renderTray(); r
 
 $("refreshBtn").addEventListener("click", refresh);
 $("emptyFetchBtn").addEventListener("click", refresh);
+$("skip").addEventListener("click", (e) => { e.preventDefault(); $("search").focus(); });
 $("drawerClose").addEventListener("click", closeDrawer);
 $("drawerScrim").addEventListener("click", closeDrawer);
 document.addEventListener("keydown", (e) => {
