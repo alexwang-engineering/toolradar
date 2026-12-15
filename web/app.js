@@ -332,6 +332,9 @@ function renderControls() {
   const n = S.steps.length;
   $("weeks").classList.toggle("hidden", n < 2);
   $("trailBtn").classList.toggle("hidden", S.step === 0);
+  $("weeks").classList.remove("pending");
+  $("trailBtn").classList.remove("pending");
+  $("side").classList.remove("pending");
   const range = $("weekRange");
   range.max = String(n - 1);
   range.value = String(S.step);

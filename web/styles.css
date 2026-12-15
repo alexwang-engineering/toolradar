@@ -33,6 +33,10 @@ button, input { font: inherit; color: inherit; }
 .skip:focus { top: 12px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .hidden { display: none !important; }
+/* Holds the place of controls that appear once the data has loaded, so the
+   radar below doesn't jump down (it moved 111 px on phones), and keeps the
+   list hidden until it has something in it. */
+.pending { visibility: hidden; }
 body.hosted .desktop-only { display: none !important; }
 body:not(.hosted) .hosted-only { display: none !important; }
 
@@ -42,6 +46,8 @@ body:not(.hosted) .hosted-only { display: none !important; }
 .stage__head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
 .stage h1 { font: 600 40px/1 var(--serif); letter-spacing: -0.01em; }
 .stage__meta { color: var(--mute); margin-top: 8px; max-width: 46ch; }
+/* The hosted page's line about the collection is three lines at every width. */
+body.hosted .stage__meta { min-height: 4.35em; min-height: 3lh; }
 .stage__meta.stale b { color: var(--warn); font-weight: 500; }
 
 .radar-wrap { position: relative; flex: 1; min-height: 320px; width: 100%; }
