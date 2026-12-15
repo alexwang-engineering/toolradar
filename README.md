@@ -31,7 +31,8 @@ Monday and Thursday, so the page you open will show different tools.
 Each dot is a tool. Its sector is its category and its distance from the centre
 is its stars or points on a log scale. A ring marks a tool that climbed since
 the previous collection, and a short line shows where it was before. On the
-right: a pick of the day and the tools that climbed most.
+right: a pick of the day, the tools that climbed most, and the tools that are
+new since the previous collection.
 
 ![The radar with eight category sectors, 170 tools as coloured dots, and on the right the pick of the day and the list of tools climbing since 21 July](docs/screenshots/radar.jpg)
 

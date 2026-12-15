@@ -43,6 +43,7 @@ const S = {
   focus: null,         // keyboard-focused tool key
   openKey: null,       // tool shown in the drawer
   showAll: false,
+  showAllNew: false,   // overview: every tool new since the last collection
 };
 let isWebview = false;
 let pollTimer = null;
@@ -79,8 +80,14 @@ function hash01(s) {
   return ((h >>> 0) % 10000) / 10000;
 }
 
-function changeText(rc) {
-  if (rc == null) return { txt: "new", cls: "new" };
+// How a tool changed since the collection before the one shown. "new" only
+// when the tool was missing from that collection; with no earlier collection
+// (the first week) there is nothing to compare, so nothing is shown.
+function changeText(t) {
+  if (!t || t.was === undefined || t.was === "none") return { txt: "", cls: "" };
+  if (t.was === "absent") return { txt: "new", cls: "new" };
+  if (t.was === "moved") return { txt: "moved in", cls: "new" };
+  const rc = t.rc;
   if (rc > 0) return { txt: `up ${rc}`, cls: "up" };
   if (rc < 0) return { txt: `down ${-rc}`, cls: "down" };
   return { txt: "", cls: "" };
@@ -209,6 +216,11 @@ function shown() {
       source: t.source || live?.source,
       prevScore: p && p.cat === t.cat ? p.score : null,
       rc: prev ? (p && p.cat === t.cat ? p.rank - t.rank : null) : null,
+      // none: no earlier collection; absent: not in it; moved: in another
+      // category then; same: same category (rc says how far it moved).
+      was: !prev ? "none" : !p ? "absent" : p.cat !== t.cat ? "moved" : "same",
+      prevCat: p?.cat ?? null,
+      prevRank: p?.rank ?? null,
     };
   });
   const order = Object.keys(CATS);
@@ -475,7 +487,7 @@ function renderLangs() {
 }
 
 function row(t, i) {
-  const ch = changeText(t.rc);
+  const ch = changeText(t);
   return `<li><button type="button" data-key="${esc(t.key)}">
     <span class="n">${i + 1}</span>
     <span><b>${esc(t.name)}</b><small>${esc(t.desc || catName(t.cat))}</small></span>
@@ -508,6 +520,7 @@ function renderPanel() {
   const st = S.steps[S.step];
   const s = st.live ? S.data.suggestion_of_the_day : null;
   const climbers = list.filter((t) => t.rc > 0).sort((a, b) => b.rc - a.rc || b.score - a.score).slice(0, 8);
+  const fresh = list.filter((t) => t.was === "absent").sort((a, b) => b.score - a.score);
   p.innerHTML = (s ? `<div class="pick">
       <small>Pick of the day</small>
       <b>${esc(s.name)}</b>
@@ -516,7 +529,10 @@ function renderPanel() {
     </div>` : "")
     + `<h2 class="side__sub">Climbing ${since}</h2>`
     + (climbers.length ? `<ul class="list">${climbers.map(row).join("")}</ul>`
-                       : `<p class="sub">${prev ? "Nothing climbed in its category." : "Movement shows from the second collection onwards."}</p>`);
+                       : `<p class="sub">${prev ? "Nothing climbed in its category." : "Movement shows from the second collection onwards."}</p>`)
+    + (fresh.length ? `<h2 class="side__sub">${fresh.length} new ${since}</h2>
+      <ul class="list">${(S.showAllNew ? fresh : fresh.slice(0, 8)).map(row).join("")}</ul>`
+      + (fresh.length > 8 ? `<button class="more" type="button" id="moreNew">${S.showAllNew ? "Show the top 8" : `Show all ${fresh.length} new tools`}</button>` : "") : "");
 }
 
 function renderTray() {
@@ -600,7 +616,7 @@ function keyMove(dir) {
   S.focus = next.t.key;
   renderRadar();
   showTip(S.focus);
-  const t = next.t, ch = changeText(t.rc);
+  const t = next.t, ch = changeText(t);
   announce(`${t.name}, ${fmtNum(t.score)} ${unit(t)}, ${catName(t.cat)}, rank ${t.rank}${ch.txt ? ", " + ch.txt : ""}. Press Enter for details.`);
 }
 
@@ -633,8 +649,12 @@ function openDrawer(key) {
   if ($("drawer").classList.contains("hidden")) lastFocus = document.activeElement;
   S.openKey = key;
   writeHash();
-  const ch = changeText(tool.rc);
-  const was = tool.rc == null ? "not ranked" : `#${tool.rank + tool.rc}`;
+  const ch = changeText(tool);
+  const was = {
+    absent: "not collected",
+    moved: `#${tool.prevRank} in ${catName(tool.prevCat)}`,
+    same: `#${tool.prevRank}`,
+  }[tool.was] || "–";
   const gh = (tool.url || "").match(/^https?:\/\/github\.com\/([^/?#]+)\/([^/?#]+?)(?:\.git)?\/?$/);
   const repo = gh ? gh[2] : null;
   const cmds = repo ? detectInstallCmds(tool.tags, repo, tool.url) : [];
@@ -706,7 +726,7 @@ function openCompare() {
     ["Category", (t) => esc(catName(t.cat))],
     ["Stars or points", (t) => `${fmtNum(t.score)} ${unit(t)}`],
     ["Rank in category", (t) => `#${t.rank ?? "–"}`],
-    ["Change", (t) => { const c = changeText(t.rc); return `<span class="${c.cls}">${c.txt || "same"}</span>`; }],
+    ["Change", (t) => { const c = changeText(t); return `<span class="${c.cls}">${c.txt || (t.was === "same" ? "same" : "–")}</span>`; }],
     ["Language", (t) => esc(t.lang || "–")],
     ["Source", (t) => esc(t.source || (t.hn ? "HackerNews" : "GitHub"))],
   ];
@@ -878,7 +898,13 @@ $("langs").addEventListener("click", (e) => {
   render();
 });
 $("panel").addEventListener("click", (e) => {
-  if (e.target.id === "more") { S.showAll = !S.showAll; renderPanel(); return; }
+  if (e.target.id === "more" || e.target.id === "moreNew") {
+    const id = e.target.id;
+    if (id === "more") S.showAll = !S.showAll; else S.showAllNew = !S.showAllNew;
+    renderPanel();
+    $(id)?.focus();   // the list was redrawn; keep keyboard focus on the toggle
+    return;
+  }
   const b = e.target.closest("button[data-key]");
   if (b) openDrawer(b.dataset.key);
 });
