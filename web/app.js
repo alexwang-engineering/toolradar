@@ -930,7 +930,24 @@ $("emptyFetchBtn").addEventListener("click", refresh);
 $("drawerClose").addEventListener("click", closeDrawer);
 $("drawerScrim").addEventListener("click", closeDrawer);
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && !$("drawer").classList.contains("hidden")) closeDrawer();
+  if (e.key === "Escape" && !$("drawer").classList.contains("hidden")) { closeDrawer(); return; }
+  // "/" jumps to the search box, as on GitHub, unless you are typing somewhere.
+  const typing = e.target.closest?.("input, textarea, select, [contenteditable='true']");
+  if (e.key === "/" && !typing && !e.ctrlKey && !e.metaKey && !e.altKey && $("drawer").classList.contains("hidden")) {
+    e.preventDefault();
+    $("search").focus();
+    $("search").select();
+  }
+});
+$("search").addEventListener("keydown", (e) => {
+  // Escape in a filled search box clears it; a second Escape leaves the box.
+  if (e.key !== "Escape") return;
+  if (e.target.value) {
+    e.preventDefault();
+    e.target.value = "";
+    S.query = "";
+    render();
+  } else e.target.blur();
 });
 window.addEventListener("hashchange", () => {
   if (!S.steps.length) return;
