@@ -92,7 +92,7 @@ The layout stacks into one column, and the sector names shorten to fit.
 
 ## How it works
 
-- `scraper.py` — multi-source scraper. Pulls GitHub Trending (by language/timeframe), GitHub Topics and HN Algolia search (Show HN posts from the last 90 days; Ask HN and Tell HN are questions, not tools, so they are skipped), then deduplicates and ranks results by an engagement score.
+- `scraper.py` — multi-source scraper. Pulls GitHub Trending (by language/timeframe), GitHub Topics and HN Algolia search (Show HN posts from the last 90 days; Ask HN and Tell HN are questions, not tools, so they are skipped), then deduplicates and ranks results by an engagement score. A tool's category comes from its own GitHub topics (the topic it was found by gets one extra vote; ties go to keywords in its description), and curated `awesome-*` lists always go to Learning Resources.
 - `server.py` — serves the frontend from `web/` and exposes a small JSON API:
   - `GET /api/tools` — returns `data/tools.json` (the current scrape/ranking output)
   - `GET /api/refresh` — triggers a background rescrape

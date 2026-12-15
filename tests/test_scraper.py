@@ -145,3 +145,36 @@ def test_hackernews_keeps_show_hn_and_drops_questions(monkeypatch):
     assert asked == ["story,show_hn"]
     assert [t["name"] for t in tools] == ["Bramble – Local-first password manager", "A tiny Redis in Rust"]
     assert tools[1]["url"] == "https://news.ycombinator.com/item?id=4"
+
+
+@pytest.mark.parametrize("name,topics,expected", [
+    ("sindresorhus/awesome", [], True),
+    ("x/awesome-python", [], True),
+    ("x/lists", ["awesome-list"], True),
+    ("FortAwesome/Font-Awesome", ["icons"], False),
+])
+def test_is_curated_list(name, topics, expected):
+    assert scraper._is_curated_list(name, topics) is expected
+
+
+def test_categorize_repo_sends_curated_lists_to_learning():
+    assert scraper._categorize_repo("x/awesome-selfhosted", "self-hosted apps", "", ["self-hosted"], "DevOps & Cloud") == "Learning Resources"
+
+
+def test_categorize_repo_uses_the_repos_own_topics():
+    # Found via a "javascript" search, but every own topic says it is a learning resource.
+    got = scraper._categorize_repo("TheAlgorithms/JavaScript", "Algorithms implemented in JavaScript", "JavaScript",
+                                   ["algorithms", "algorithm", "data-structures", "education"], "Dev Tools & Libraries")
+    assert got == "Learning Resources"
+
+
+def test_categorize_repo_keeps_the_searched_category_without_other_votes():
+    assert scraper._categorize_repo("x/y", "a thing", "", [], "Security & Privacy") == "Security & Privacy"
+
+
+def test_categorize_repo_ties_fall_back_to_the_description():
+    # One own topic (security) vs the searched category (devops): a 1-1 tie,
+    # broken by the description's keywords.
+    sec = next(t for t, c in scraper._TOPIC_CATEGORIES if c == "Security & Privacy")
+    got = scraper._categorize_repo("x/y", "vulnerability scanner", "", [sec], "DevOps & Cloud")
+    assert got == scraper._categorize("x/y", "vulnerability scanner", "") == "Security & Privacy"
