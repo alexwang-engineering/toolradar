@@ -23,6 +23,7 @@ a = Analysis(
         'server',
         'safety',
         'history',
+        'paths',
     ],
     hookspath=[],
     hooksconfig={},

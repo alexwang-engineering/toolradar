@@ -17,7 +17,9 @@ from pathlib import Path
 import requests
 from bs4 import BeautifulSoup
 
-DATA_DIR  = Path(__file__).parent / "data"
+from paths import data_dir
+
+DATA_DIR  = data_dir()
 DATA_FILE = DATA_DIR / "tools.json"
 
 HEADERS = {
@@ -31,6 +33,13 @@ HEADERS = {
 MIN_GH_TOPIC_STARS = 200   # GitHub Topics results below this are filtered out
 MIN_HN_POINTS      = 40    # HN stories below this are ignored
 MAX_PER_CAT        = 30    # hard cap on tools shown per category
+MIN_TOTAL_TOOLS    = 40    # a list with fewer tools or categories is not saved
+MIN_CATEGORIES     = 4
+# GitHub allows 30 searches a minute. Without the pause only the first 30 topics
+# were collected, so Data & Analytics (last in the list) was missing altogether.
+SEARCH_PAUSE       = 2.1   # seconds between searches
+RETRY_PAUSE        = 5     # seconds before asking a busy page again
+SEARCH_WINDOW      = 61    # seconds to wait once the limit is hit
 MIN_CAT_TOOLS      = 10    # categories with fewer tools are hidden
 
 # ── Categories ────────────────────────────────────────────────────────────────
@@ -258,7 +267,7 @@ def _categorize_repo(name: str, desc: str, lang: str, topics: list, searched_cat
 
 def _score_label(score: int, source: str) -> str:
     if source in ("GitHub Trending", "GitHub"):
-        if score >= 1_000_000: return f"⭐ {score/1_000_000:.1f}M"
+        if score >= 999_950:   return f"⭐ {score/1_000_000:.1f}M"
         if score >= 1000:      return f"⭐ {score/1000:.1f}k"
         return f"⭐ {score}"
     if source == "HackerNews":
@@ -283,7 +292,11 @@ def fetch_github_trending() -> list:
             path = f"/{lang}" if lang else ""
             url  = f"https://github.com/trending{path}?since={period}"
             try:
-                r    = requests.get(url, headers=HEADERS, timeout=15)
+                r = requests.get(url, headers=HEADERS, timeout=15)
+                if r.status_code == 429 or r.status_code >= 500:
+                    time.sleep(RETRY_PAUSE)
+                    r = requests.get(url, headers=HEADERS, timeout=15)
+                r.raise_for_status()
                 soup = BeautifulSoup(r.text, "html.parser")
                 for art in soup.select("article.Box-row"):
                     a = art.select_one("h2 a")
@@ -331,12 +344,14 @@ def fetch_hackernews() -> list:
 
     cutoff = int((datetime.now() - timedelta(days=90)).timestamp())
 
+    # Without words to look for, /search puts the most points first. The newest
+    # 100 (/search_by_date) reached back three weeks and missed the best posts.
     # Only Show HN posts: people showing something they built. Ask HN and
     # Tell HN are questions and announcements, not tools, so they are left out.
     for tag in ("show_hn",):
         try:
             r = requests.get(
-                "https://hn.algolia.com/api/v1/search_by_date",
+                "https://hn.algolia.com/api/v1/search",
                 params={
                     "tags":           f"story,{tag}",
                     "hitsPerPage":    "100",
@@ -344,6 +359,7 @@ def fetch_hackernews() -> list:
                 },
                 timeout=12,
             )
+            r.raise_for_status()
             for h in r.json().get("hits", []):
                 oid = h.get("objectID", "")
                 if oid in seen:
@@ -396,19 +412,27 @@ def fetch_github_topics() -> list:
         print("    [!] gh CLI not found — skipping")
         return []
 
-    topics = _TOPIC_CATEGORIES
+    def search(topic):
+        return subprocess.run(
+            [gh, "api",
+             f"search/repositories"
+             f"?q=topic:{topic}+pushed:>2024-01-01+stars:>{MIN_GH_TOPIC_STARS}"
+             f"&sort=stars&order=desc&per_page=12"],
+            capture_output=True, text=True, timeout=15,
+        )
 
-    for topic, cat in topics:
+    for topic, cat in _TOPIC_CATEGORIES:
         try:
-            r = subprocess.run(
-                [gh, "api",
-                 f"search/repositories"
-                 f"?q=topic:{topic}+pushed:>2024-01-01+stars:>{MIN_GH_TOPIC_STARS}"
-                 f"&sort=stars&order=desc&per_page=12"],
-                capture_output=True, text=True, timeout=15,
-            )
+            r = search(topic)
+            if r.returncode != 0 and "rate limit" in r.stderr.lower():
+                time.sleep(SEARCH_WINDOW)
+                r = search(topic)
             if r.returncode != 0:
-                time.sleep(0.5)
+                reason = (r.stderr.strip().splitlines() or ["no reason given"])[0]
+                print(f"    [!] Topics ({topic}): {reason}")
+                if r.returncode == 4:  # gh is not signed in; every topic would fail
+                    break
+                time.sleep(SEARCH_PAUSE)
                 continue
             for repo in json.loads(r.stdout).get("items", []):
                 rid = str(repo.get("id", ""))
@@ -432,7 +456,7 @@ def fetch_github_topics() -> list:
                 })
         except Exception as e:
             print(f"    [!] Topics ({topic}): {e}")
-        time.sleep(0.2)
+        time.sleep(SEARCH_PAUSE)
 
     print(f"     {len(tools)} repos")
     return tools
@@ -483,13 +507,18 @@ def build_data(raw: list) -> dict:
     prev_tool_ranks, prev_cat_ranks = _load_prev_ranks()
 
     # Deduplicate by URL (first occurrence wins — trending before topics)
+    # A repo in both keeps its place but takes the category from the topic search,
+    # which knows the repo's own topics instead of guessing from a sentence.
     by_url: dict = {}
     for t in raw:
         if _is_unsuitable(t):
             continue
         url = t.get("url", "")
-        if url and url not in by_url:
-            by_url[url] = t
+        if not url:
+            continue
+        first = by_url.setdefault(url.lower().rstrip("/"), t)
+        if first is not t and t.get("source") == "GitHub":
+            first["category"] = t["category"]
     tools = list(by_url.values())
 
     # Group by category
@@ -537,8 +566,8 @@ def build_data(raw: list) -> dict:
         })
 
     return {
-        "last_updated":          datetime.now().isoformat(),
-        "next_update":           (datetime.now() + timedelta(days=7)).isoformat(),
+        "last_updated":          datetime.now().astimezone().isoformat(),
+        "next_update":           (datetime.now() + timedelta(days=7)).astimezone().isoformat(),
         "total_tools":           sum(len(c["tools"]) for c in categories),
         "suggestion_of_the_day": suggestion,
         "categories":            categories,
@@ -559,7 +588,15 @@ def run_scraper() -> dict:
     print(f"\n  {len(raw)} items before dedup → filtering and ranking...")
     data = build_data(raw)
 
-    DATA_FILE.write_text(json.dumps(data, indent=2))
+    # Offline or with a source down there is next to nothing to show. Keep the
+    # list there is instead of replacing it.
+    if DATA_FILE.exists() and (data["total_tools"] < MIN_TOTAL_TOOLS or len(data["categories"]) < MIN_CATEGORIES):
+        raise RuntimeError(f"Only {data['total_tools']} tools came back, so the last list was kept")
+
+    # Written beside the file and then moved, so nobody reads half a list.
+    part = DATA_FILE.with_suffix(".part")
+    part.write_text(json.dumps(data, indent=2))
+    part.replace(DATA_FILE)
 
     print(f"\n  ✓ {data['total_tools']} tools saved")
     for cat in data["categories"]:

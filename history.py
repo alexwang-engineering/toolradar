@@ -5,7 +5,8 @@ Usage: history.py <tools.json> <history.json>
 
 Each collection is stored once per ISO week (a later collection in the same
 week replaces the earlier one). Only the last MAX_WEEKS weeks are kept. A tool
-is stored as [name, score, rank, category id, language].
+is stored as [name, score, rank, category id, language, unit]; the
+unit (stars or points) is missing in weeks saved before 2027.
 """
 
 import json
@@ -29,18 +30,23 @@ def snapshot(data: dict) -> dict | None:
             if not key:
                 continue
             lang = (t.get("tags") or [None])[0]
-            tools[key] = [t.get("name", ""), t.get("score", 0), t.get("rank"), cat.get("id"), lang]
+            unit = "points" if t.get("source") == "HackerNews" else "stars"
+            tools[key] = [t.get("name", ""), t.get("score", 0), t.get("rank"), cat.get("id"), lang, unit]
     return {"week": f"{year}-W{week:02d}", "date": when.date().isoformat(), "tools": tools}
 
 
-def load(path: Path) -> dict:
+def read_json(path: Path) -> dict:
+    """The object in a file, or an empty one when the file is missing or damaged."""
     try:
         data = json.loads(path.read_text())
-        if isinstance(data, dict) and isinstance(data.get("weeks"), list):
-            return data
+        return data if isinstance(data, dict) else {}
     except (OSError, ValueError):
-        pass
-    return {"weeks": []}
+        return {}
+
+
+def load(path: Path) -> dict:
+    data = read_json(path)
+    return data if isinstance(data.get("weeks"), list) else {"weeks": []}
 
 
 def update(tools_path: Path, history_path: Path) -> dict:

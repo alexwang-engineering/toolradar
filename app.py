@@ -21,6 +21,7 @@ from safety import (
 )
 
 PORT     = 8742
+GH_SIGNED_OUT = 4  # exit code of gh when nobody is signed in
 BASE_DIR = Path(__file__).parent
 
 
@@ -43,6 +44,32 @@ def _start_server():
     sys.path.insert(0, str(BASE_DIR))
     from server import main
     main()
+
+
+def _git_env() -> dict:
+    """git must fail, not wait for a name and password nobody can type here."""
+    return {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+
+
+def _is_clone_of(path: str, owner: str, repo: str) -> bool:
+    """Whether the folder holds this repository and not another one of the same name."""
+    import subprocess
+    if not (Path(path) / ".git").exists():
+        return False
+    try:
+        r = subprocess.run(["git", "-C", path, "remote", "get-url", "origin"], capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    origin = r.stdout.strip().removesuffix(".git").replace(":", "/").lower()
+    return origin.endswith(f"github.com/{owner}/{repo}".lower())
+
+
+def _is_subscribed(answer: str) -> bool:
+    import json
+    try:
+        return json.loads(answer).get("subscribed") is True
+    except (AttributeError, ValueError):
+        return False
 
 
 # ── pywebview JS API ──────────────────────────────────────────────────────────
@@ -95,12 +122,13 @@ class Api:
     # ── Repo state (all checks in parallel) ───────────────────────────────────
 
     def check_repo_state(self, url: str) -> dict:
-        import os, threading
+        import threading
         owner, repo = self._parse_gh(url)
         if not owner:
             return {"error": "Not a GitHub URL"}
 
         cloned_path = str(tool_path(repo))
+        cloned = _is_clone_of(cloned_path, owner, repo)
         results = {}
 
         def _star():
@@ -122,10 +150,10 @@ class Api:
 
         return {
             "starred":      star_code == 0,
-            "watching":     watch_code == 0 and '"subscribed": true' in watch_out,
-            "cloned":       os.path.exists(cloned_path),
-            "cloned_path":  cloned_path if os.path.exists(cloned_path) else None,
-            "gh_available": star_code != -2,
+            "watching":     watch_code == 0 and _is_subscribed(watch_out),
+            "cloned":       cloned,
+            "cloned_path":  cloned_path if cloned else None,
+            "gh_available": star_code not in (-2, GH_SIGNED_OUT),
         }
 
     # ── Star / unstar ─────────────────────────────────────────────────────────
@@ -165,11 +193,13 @@ class Api:
         if not owner: return {"success": False, "error": "Not a GitHub repo URL"}
         dest = str(tool_path(repo))
         if os.path.exists(dest):
+            if not _is_clone_of(dest, owner, repo):
+                return {"success": False, "error": f"~/tools/{repo} already holds something else"}
             return {"success": True, "already": True, "path": dest}
         os.makedirs(os.path.dirname(dest), exist_ok=True)
         try:
             r = subprocess.run(["git", "clone", "--depth=1", "--", canonical_clone_url(owner, repo), dest],
-                               capture_output=True, text=True, timeout=90)
+                               capture_output=True, text=True, timeout=90, env=_git_env())
             if r.returncode == 0:
                 return {"success": True, "path": dest}
             return {"success": False, "error": (r.stderr or r.stdout).strip()}
@@ -187,7 +217,8 @@ class Api:
         if not os.path.exists(dest):
             return {"success": False, "error": "Not cloned yet"}
         try:
-            r = subprocess.run(["git", "pull"], cwd=dest, capture_output=True, text=True, timeout=60)
+            r = subprocess.run(["git", "pull", "--ff-only"], cwd=dest, capture_output=True, text=True,
+                               timeout=60, env=_git_env())
             if r.returncode == 0:
                 return {"success": True, "output": r.stdout.strip() or "Already up to date"}
             return {"success": False, "error": r.stderr.strip()}
@@ -295,7 +326,8 @@ def main():
         min_size=(920, 640),
         js_api=api,
     )
-    webview.start(debug=False)
+    # Not private: the saved tools are still there the next time.
+    webview.start(debug=False, private_mode=False)
 
 
 if __name__ == "__main__":

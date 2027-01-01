@@ -48,3 +48,13 @@ def test_nothing_usable(tmp_path):
 def test_committed_results_pass():
     repo = Path(__file__).parent.parent
     assert check_results.is_good(repo / "data" / "tools.json")
+
+
+def test_a_category_that_disappears_is_named(tmp_path):
+    def write(name, cats):
+        (tmp_path / name).write_text(json.dumps({"categories": [{"name": c} for c in cats]}))
+        return tmp_path / name
+
+    saved, fresh = write("saved.json", ["AI", "Data"]), write("fresh.json", ["AI", "Design"])
+    assert check_results.lost_categories(fresh, saved) == ["Data"]
+    assert check_results.lost_categories(fresh, tmp_path / "missing.json") == []

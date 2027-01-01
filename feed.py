@@ -4,38 +4,32 @@
 Usage: feed.py <history.json> <tools.json> <page url> > feed.xml
 
 One entry per week in the history (newest first), listing the tools that were
-not in the week before it, highest score first. The oldest week has nothing to
+not in any earlier week of the history, highest score first. The oldest week has nothing to
 compare with, so it gets no entry. Descriptions come from tools.json when the
 tool is still in the current list.
 """
 
-import json
 import sys
 from datetime import date
 from html import escape as html_escape
 from pathlib import Path
 from xml.sax.saxutils import escape
 
+from history import read_json
+
 MAX_TOOLS = 25
-
-
-def _load(path: Path) -> dict:
-    try:
-        data = json.loads(path.read_text())
-        return data if isinstance(data, dict) else {}
-    except (OSError, ValueError):
-        return {}
 
 
 def new_tools(weeks: list[dict]) -> list[tuple[dict, list[tuple[str, list]]]]:
     """(week, [(url, [name, score, rank, category, language]), ...]) for every week after the first."""
     ordered = sorted(weeks, key=lambda w: w.get("date", ""))
     out = []
-    for before, week in zip(ordered, ordered[1:]):
-        seen = before.get("tools", {})
+    seen = set(ordered[0].get("tools", {})) if ordered else set()
+    for week in ordered[1:]:
         fresh = [(key, t) for key, t in week.get("tools", {}).items() if key not in seen]
         fresh.sort(key=lambda kt: -(kt[1][1] or 0))
         out.append((week, fresh))
+        seen.update(week.get("tools", {}))
     return list(reversed(out))
 
 
@@ -54,8 +48,8 @@ def build(history: dict, tools: dict, page: str) -> str:
         count = len(fresh)
         title = f"{count} new tool{'' if count == 1 else 's'} in the collection of {_nice_date(when)}"
         items = []
-        for url, (name, score, _rank, cat, lang) in fresh[:MAX_TOOLS]:
-            unit = "points" if "news.ycombinator.com" in url else "stars"
+        for url, (name, score, _rank, cat, lang, *unit) in fresh[:MAX_TOOLS]:
+            unit = unit[0] if unit else "stars" if url.startswith("https://github.com/") else "points"
             bits = [cats.get(cat, cat or ""), lang or "", f"{score:,} {unit}" if score else ""]
             meta = ", ".join(b for b in bits if b)
             desc = descs.get(url, "")
@@ -92,7 +86,7 @@ def main(argv: list[str]) -> int:
     if len(argv) != 4:
         print(__doc__.strip().splitlines()[2], file=sys.stderr)
         return 2
-    sys.stdout.write(build(_load(Path(argv[1])), _load(Path(argv[2])), argv[3]))
+    sys.stdout.write(build(read_json(Path(argv[1])), read_json(Path(argv[2])), argv[3]))
     return 0
 
 

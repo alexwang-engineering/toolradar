@@ -14,7 +14,7 @@ def test_snapshot_keeps_name_score_rank_category_and_language():
     snap = history.snapshot(_data("2026-12-11T11:00:00", [("a", 10)]))
     assert snap["week"] == "2026-W50"
     assert snap["date"] == "2026-12-11"
-    assert snap["tools"]["https://github.com/o/a"] == ["a", 10, 1, "ai", "Python"]
+    assert snap["tools"]["https://github.com/o/a"] == ["a", 10, 1, "ai", "Python", "stars"]
 
 
 def test_update_replaces_same_week_and_appends_new_week(tmp_path):

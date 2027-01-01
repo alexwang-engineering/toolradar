@@ -62,3 +62,55 @@ def test_clone_repo_uses_canonical_url(monkeypatch, tmp_path):
     assert result["success"] is True
     assert seen["cmd"][:4] == ["git", "clone", "--depth=1", "--"]
     assert seen["cmd"][4] == "https://github.com/psf/requests.git"
+
+
+URL = "https://github.com/o/r"
+
+
+def _state(monkeypatch, tmp_path, star, watch):
+    """check_repo_state() with gh answering (exit code, stdout, stderr)."""
+    monkeypatch.setattr(app, "tool_path", lambda repo: tmp_path / repo)
+    monkeypatch.setattr(app.Api, "_gh", lambda self, args, timeout=8: star if "starred" in args[1] else watch)
+    return app.Api().check_repo_state(URL)
+
+
+@pytest.mark.parametrize("answer, watching", [
+    ('{"subscribed":true,"ignored":false}', True), ('{"subscribed": true}', True),
+    ('{"subscribed":false}', False), ("", False)])
+def test_watching_is_read_from_any_json_spacing(monkeypatch, tmp_path, answer, watching):
+    assert _state(monkeypatch, tmp_path, (0, "", ""), (0, answer, ""))["watching"] is watching
+
+
+@pytest.mark.parametrize("code, available", [(0, True), (1, True), (4, False), (-2, False)])
+def test_star_and_watch_need_a_signed_in_gh(monkeypatch, tmp_path, code, available):
+    assert _state(monkeypatch, tmp_path, (code, "", ""), (code, "", ""))["gh_available"] is available
+
+
+@pytest.mark.parametrize("origin, ours", [
+    ("https://github.com/o/r.git", True), ("git@github.com:O/r.git", True), ("https://github.com/other/r.git", False)])
+def test_a_folder_with_another_repo_of_the_same_name_is_not_ours(monkeypatch, tmp_path, origin, ours):
+    subprocess.run(["git", "init", "-q", str(tmp_path / "r")], check=True)
+    subprocess.run(["git", "-C", str(tmp_path / "r"), "remote", "add", "origin", origin], check=True)
+    assert _state(monkeypatch, tmp_path, (0, "", ""), (0, "", ""))["cloned"] is ours
+    assert app.Api().clone_repo(URL)["success"] is ours
+
+
+def test_a_plain_folder_is_not_a_clone(monkeypatch, tmp_path):
+    (tmp_path / "r").mkdir()
+    assert _state(monkeypatch, tmp_path, (0, "", ""), (0, "", ""))["cloned"] is False
+
+
+def test_git_never_waits_for_a_password_or_merges(monkeypatch, tmp_path):
+    monkeypatch.setattr(app, "tool_path", lambda repo: tmp_path / repo)
+    calls = []
+
+    def fake_run(cmd, **kw):
+        calls.append((cmd, kw["env"]["GIT_TERMINAL_PROMPT"]))
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    assert app.Api().clone_repo(URL)["success"]
+    (tmp_path / "r").mkdir()
+    assert app.Api().update_repo("r")["success"]
+    assert [quiet for _, quiet in calls] == ["0", "0"]
+    assert calls[1][0] == ["git", "pull", "--ff-only"]

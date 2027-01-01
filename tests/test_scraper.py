@@ -130,6 +130,9 @@ def test_hackernews_keeps_show_hn_and_drops_questions(monkeypatch):
         def json(self):
             return {"hits": self._hits}
 
+        def raise_for_status(self):
+            pass
+
     def fake_get(url, params, timeout):
         asked.append(params["tags"])
         return Reply([
@@ -178,3 +181,19 @@ def test_categorize_repo_ties_fall_back_to_the_description():
     sec = next(t for t, c in scraper._TOPIC_CATEGORIES if c == "Security & Privacy")
     got = scraper._categorize_repo("x/y", "vulnerability scanner", "", [sec], "DevOps & Cloud")
     assert got == scraper._categorize("x/y", "vulnerability scanner", "") == "Security & Privacy"
+
+
+def test_a_trending_repo_takes_its_category_from_its_topics():
+    def tool(source, category, url):
+        return {"name": "o/db", "description": "", "url": url, "source": source, "category": category, "score": 9}
+
+    raw = [tool("GitHub Trending", "Dev Tools & Libraries", "https://github.com/O/db"),
+           tool("GitHub", "Data & Analytics", "https://github.com/o/db")]
+    raw += [dict(tool("GitHub", "Data & Analytics", f"https://github.com/o/{i}"), score=1) for i in range(10)]
+    data = scraper.build_data(raw)
+    assert [(c["id"], c["tool_count"]) for c in data["categories"]] == [("data", 11)]
+    assert data["categories"][0]["tools"][0]["source"] == "GitHub Trending"
+
+
+def test_score_label_goes_from_thousands_to_millions():
+    assert [scraper._score_label(n, "GitHub") for n in (999, 1000, 999_949, 999_950)] == ["⭐ 999", "⭐ 1.0k", "⭐ 999.9k", "⭐ 1.0M"]
