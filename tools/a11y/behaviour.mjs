@@ -111,6 +111,16 @@ await check('the keyboard stays on a category or language after choosing it', as
   })
 })
 
+await check('a language can be chosen inside a category', async () => {
+  await open('#cat=ai', async page => {
+    await page.click('#langs [data-lang="Go"]')
+    assert.match(await text(page, '#panel'), /4 matches\s+for Go, in AI & Productivity/)
+    assert.deepEqual(await names(page), ['ai/tool-1', 'ai/tool-4', 'ai/tool-7', 'ai/tool-10'])
+    assert.match(page.url(), /cat=ai&lang=Go/)
+    assert.match(await text(page, '#langs [data-lang="Go"]'), /4/)
+  })
+})
+
 // --- end of checks ---
 await browser.close()
 server.close()

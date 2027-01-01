@@ -491,7 +491,7 @@ function renderLegend() {
 function renderLangs() {
   const { list } = shown();
   const counts = new Map();
-  list.forEach((t) => { if (t.lang) counts.set(t.lang, (counts.get(t.lang) || 0) + 1); });
+  list.forEach((t) => { if (t.lang && (!S.cat || t.cat === S.cat)) counts.set(t.lang, (counts.get(t.lang) || 0) + 1); });
   const top = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8);
   if (S.lang && !top.some(([l]) => l === S.lang)) top.push([S.lang, counts.get(S.lang) || 0]);
   $("langs").innerHTML = !top.length ? "" : `<span class="langs__label">Language</span>` + top.map(([l, n]) =>
@@ -513,10 +513,10 @@ function renderPanel() {
   const { list, prev } = shown();
   const since = prev ? `since ${fmtDate(prev.date, { day: "numeric", month: "long" })}` : "since the last collection";
   if (filtering()) {
-    const hits = list.filter(matches).sort((a, b) => b.score - a.score);
+    const hits = list.filter((t) => (!S.cat || t.cat === S.cat) && matches(t)).sort((a, b) => b.score - a.score);
     const what = [S.query && `“${esc(S.query)}”`, S.lang && esc(S.lang)].filter(Boolean).join(" in ");
     p.innerHTML = `<h2>${hits.length} ${hits.length === 1 ? "match" : "matches"}</h2>
-      <p class="sub">for ${what}, across every category</p>`
+      <p class="sub">for ${what}, ${S.cat ? `in ${esc(catName(S.cat))}` : "across every category"}</p>`
       + (hits.length ? `<ul class="list">${hits.slice(0, 40).map(row).join("")}</ul>`
                      : `<p class="sub">Try a shorter word, or another language.</p>`);
     return;
@@ -925,7 +925,6 @@ $("langs").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-lang]");
   if (!b) return;
   S.lang = S.lang === b.dataset.lang ? null : b.dataset.lang;
-  if (S.lang) S.cat = null;
   render();
 });
 $("panel").addEventListener("click", (e) => {
