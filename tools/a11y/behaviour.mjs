@@ -151,6 +151,11 @@ await check('a tool that returns after a break is not called new', async () => {
   await open('', async page => assert.match(await text(page, '#panel'), /\n1 new since 24 December/))
 })
 
+await check('a tool shows the stars it gained', async () => {
+  await open(`#tool=${encodeURIComponent(url('ai', 5))}`, async page => assert.match(await text(page, '.d-grid'), /7\.0k \+3\.5k/))
+  await open(`#tool=${encodeURIComponent(url('ai', 0))}`, async page => assert.match(await text(page, '.d-grid'), /12\.0k \+10/))
+})
+
 // --- end of checks ---
 await browser.close()
 server.close()

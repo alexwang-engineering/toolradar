@@ -58,6 +58,7 @@ const esc = (s) => String(s ?? "")
   .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const fmtNum = (n) =>
   n >= 999950 ? (n / 1e6).toFixed(1) + "M" : n >= 1000 ? (n / 1000).toFixed(1) + "k" : String(n ?? "–");
+const gain = (n) => (n > 0 ? "+" : "−") + fmtNum(Math.abs(n));
 const unit = (t) => (t.hn ? "points" : "stars");
 const isWebUrl = (u) => typeof u === "string" && /^https?:\/\//.test(u);
 const fmtDate = (d, opts = { day: "numeric", month: "short", year: "numeric" }) =>
@@ -221,6 +222,7 @@ function shown() {
       tags: t.tags?.length ? t.tags : live?.tags || [],
       source: t.source || live?.source,
       prevScore: p && p.cat === t.cat ? p.score : null,
+      gained: p && p.hn === t.hn ? t.score - p.score : null,
       rc: prev ? (p && p.cat === t.cat ? p.rank - t.rank : null) : null,
       // none: no earlier collection; absent: never seen before; back: seen, but
       // not in the collection before this one; moved: in another
@@ -695,7 +697,7 @@ function openDrawer(key) {
     <p class="d-desc">${esc(tool.desc) || "No description."}</p>
     <div class="d-stats hidden" id="dStats"></div>
     <div class="d-grid">
-      <div><span>${tool.hn ? "Points" : "Stars"}</span><b>${fmtNum(tool.score)}</b></div>
+      <div><span>${tool.hn ? "Points" : "Stars"}</span><b>${fmtNum(tool.score)} ${tool.gained ? `<small class="${tool.gained > 0 ? "up" : "down"}">${gain(tool.gained)}</small>` : ""}</b></div>
       <div><span>Language</span><b>${esc(tool.lang || "–")}</b></div>
       <div><span>Rank in category</span><b>#${tool.rank ?? "–"}</b></div>
       <div><span>Previous collection</span><b>${esc(was)} <small class="${ch.cls}">${ch.txt}</small></b></div>
@@ -754,6 +756,7 @@ function openCompare() {
   const rows = [
     ["Category", (t) => esc(catName(t.cat))],
     ["Stars or points", (t) => `${fmtNum(t.score)} ${unit(t)}`],
+    ["Since the one before", (t) => (t.gained ? gain(t.gained) : "–")],
     ["Rank in category", (t) => `#${t.rank ?? "–"}`],
     ["Change", (t) => { const c = changeText(t); return `<span class="${c.cls}">${c.txt || (t.was === "same" ? "same" : "–")}</span>`; }],
     ["Language", (t) => esc(t.lang || "–")],
