@@ -225,6 +225,30 @@ await check('tools can be saved and found again, even when they left the list', 
   })
 })
 
+await check('the Back button closes a tool or a category before it leaves the page', async () => {
+  await open('', async page => {
+    await page.click('#legend [data-cat="ai"]')
+    await page.click('#panel .list button')
+    await page.click('#cmpToggle')
+    await page.goBack()
+    await page.waitForFunction(() => document.getElementById('drawer').classList.contains('hidden'))
+    assert.match(page.url(), /cat=ai&compare=/)
+    await page.click('#panel .list button')
+    await page.click('#drawerClose')
+    await page.waitForFunction(() => !location.hash.includes('tool='))
+    await page.goBack()
+    await page.waitForFunction(() => !location.hash.includes('cat='))
+    assert.equal(await text(page, '.pick small'), 'Pick of the day')
+  })
+  await open('', async page => {
+    await page.click('#legend [data-cat="ai"]')
+    await page.click('#backBtn')
+    await page.waitForFunction(() => location.hash === '')
+    await page.goBack()
+    assert.equal(page.url(), 'about:blank')
+  })
+})
+
 // --- end of checks ---
 await browser.close()
 server.close()

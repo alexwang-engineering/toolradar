@@ -895,8 +895,9 @@ async function loadGhState(url, repo) {
 
 // ── Shareable state in the address (#cat=ai&lang=Go&tool=…) ──
 let applyingHash = false;
+let ownBack = false;   // a step back that the page itself asked for
 function writeHash() {
-  if (!S.steps.length || applyingHash) return;
+  if (!S.steps.length || applyingHash || ownBack) return;
   const p = new URLSearchParams();
   if (S.cat) p.set("cat", S.cat);
   if (S.lang) p.set("lang", S.lang);
@@ -908,7 +909,15 @@ function writeHash() {
   if (S.openKey) p.set("tool", S.openKey);
   const h = p.toString();
   const next = location.pathname + location.search + (h ? "#" + h : "");
-  if (next !== location.pathname + location.search + location.hash) history.replaceState(null, "", next);
+  if (next === location.pathname + location.search + location.hash) return;
+  // Opening a category or a tool adds a step, so the Back button closes it
+  // instead of leaving the page. Closing it in the page takes that step back.
+  const before = new URLSearchParams(location.hash.slice(1));
+  const added = ["tool", "cat"].find((k) => p.has(k) && !before.has(k));
+  const step = window.history.state?.opened;
+  if (step && !p.has(step)) { ownBack = true; window.history.back(); return; }
+  if (added) window.history.pushState({ opened: added }, "", next);
+  else window.history.replaceState(window.history.state, "", next);
 }
 
 function readHash() {
@@ -1086,6 +1095,9 @@ $("search").addEventListener("keydown", (e) => {
 });
 window.addEventListener("hashchange", () => {
   if (!S.steps.length) return;
+  if (ownBack) { ownBack = false; writeHash(); return; }
+  const closing = S.openKey && !new URLSearchParams(location.hash.slice(1)).has("tool");
+  if (closing) { closeDrawer(); return; }
   applyingHash = true;
   readHash();
   applyingHash = false;
