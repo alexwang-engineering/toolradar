@@ -350,6 +350,14 @@ await check('tools from Hacker News can be seen on their own', async () => {
   })
 })
 
+await check('high contrast still shows what is chosen', async () => {
+  await open('#cat=ai', async page => {
+    await page.emulateMedia({ forcedColors: 'active' })
+    const colour = s => page.$eval(s, e => getComputedStyle(e).backgroundColor)
+    assert.notEqual(await colour('#legend [data-cat="ai"]'), await colour('#legend [data-cat="dev"]'))
+  })
+})
+
 // --- end of checks ---
 await browser.close()
 server.close()

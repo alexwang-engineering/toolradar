@@ -229,3 +229,11 @@ body.hosted .stage__meta { min-height: 4.35em; min-height: 3lh; }
 .more + .more { margin-left: 16px; }
 .nojs { margin: 0; padding: 18px; background: var(--bg-3); }
 .nojs a { color: var(--warn); }
+@media (forced-colors: active) {
+  .chip[aria-pressed="true"], .legend button[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; border-color: Highlight; }
+  .legend button i, .d-cat i, .tray__item i, .cmp__head b i { forced-color-adjust: none; }
+}
+@media (prefers-contrast: more) {
+  :root { --bg: #04121a; --bg-2: #071a24; --ring: #6f929f; --mute: #d5e2e5; }
+  .radar.dim .pt:not(.match) { opacity: .3; }
+}
