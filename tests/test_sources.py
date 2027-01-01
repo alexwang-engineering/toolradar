@@ -85,3 +85,28 @@ def test_trending_reports_a_page_that_stays_down(monkeypatch, naps, capsys):
     monkeypatch.setattr(scraper.requests, "get", lambda url, **kw: Answer(503))
     assert scraper.fetch_github_trending() == []
     assert "HTTP 503" in capsys.readouterr().out
+
+
+def _run(monkeypatch, tmp_path, tools):
+    monkeypatch.setattr(scraper, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(scraper, "DATA_FILE", tmp_path / "tools.json")
+    monkeypatch.setattr(scraper, "fetch_github_trending", lambda: tools)
+    monkeypatch.setattr(scraper, "fetch_hackernews", list)
+    monkeypatch.setattr(scraper, "fetch_github_topics", list)
+    return scraper.run_scraper()
+
+
+def test_a_poor_collection_does_not_replace_the_list(monkeypatch, tmp_path):
+    (tmp_path / "tools.json").write_text('{"total_tools": 200}')
+    with pytest.raises(RuntimeError, match="last list was kept"):
+        _run(monkeypatch, tmp_path, [])
+    assert json.loads((tmp_path / "tools.json").read_text()) == {"total_tools": 200}
+
+
+def test_a_good_collection_is_saved(monkeypatch, tmp_path):
+    (tmp_path / "tools.json").write_text('{"total_tools": 200}')
+    tools = [{"name": f"o/{i}", "url": f"https://github.com/o/{i}", "score": i, "source": "GitHub",
+              "category": list(scraper.CATEGORIES)[i % 4]} for i in range(60)]
+    _run(monkeypatch, tmp_path, tools)
+    assert json.loads((tmp_path / "tools.json").read_text())["total_tools"] == 60
+    assert [f.name for f in tmp_path.iterdir()] == ["tools.json"]

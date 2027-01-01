@@ -31,6 +31,8 @@ HEADERS = {
 MIN_GH_TOPIC_STARS = 200   # GitHub Topics results below this are filtered out
 MIN_HN_POINTS      = 40    # HN stories below this are ignored
 MAX_PER_CAT        = 30    # hard cap on tools shown per category
+MIN_TOTAL_TOOLS    = 40    # a list with fewer tools or categories is not saved
+MIN_CATEGORIES     = 4
 # GitHub allows 30 searches a minute. Without the pause only the first 30 topics
 # were collected, so Data & Analytics (last in the list) was missing altogether.
 SEARCH_PAUSE       = 2.1   # seconds between searches
@@ -579,7 +581,15 @@ def run_scraper() -> dict:
     print(f"\n  {len(raw)} items before dedup → filtering and ranking...")
     data = build_data(raw)
 
-    DATA_FILE.write_text(json.dumps(data, indent=2))
+    # Offline or with a source down there is next to nothing to show. Keep the
+    # list there is instead of replacing it.
+    if DATA_FILE.exists() and (data["total_tools"] < MIN_TOTAL_TOOLS or len(data["categories"]) < MIN_CATEGORIES):
+        raise RuntimeError(f"Only {data['total_tools']} tools came back, so the last list was kept")
+
+    # Written beside the file and then moved, so nobody reads half a list.
+    part = DATA_FILE.with_suffix(".part")
+    part.write_text(json.dumps(data, indent=2))
+    part.replace(DATA_FILE)
 
     print(f"\n  ✓ {data['total_tools']} tools saved")
     for cat in data["categories"]:
