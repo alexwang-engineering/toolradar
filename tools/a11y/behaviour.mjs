@@ -196,6 +196,14 @@ await check('a tool from Hacker News leads to its comments', async () => {
   await open(`#tool=${encodeURIComponent(url('ai', 0))}`, async page => assert.equal(await page.locator('#dTalk').count(), 0))
 })
 
+await check('one tool with few stars does not squeeze the others together', async () => {
+  answers.get('/tools.json').categories[1].tools[11].score = 1
+  await open('', async page => {
+    const [lowest, middle, top] = await page.evaluate(() => [1, 4000, 12020].map(radial))
+    assert.ok(lowest === 0.12 && middle > 0.4 && middle < 0.8 && top > 0.99, [lowest, middle, top].join())
+  })
+})
+
 // --- end of checks ---
 await browser.close()
 server.close()

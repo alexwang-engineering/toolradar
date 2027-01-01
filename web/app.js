@@ -259,34 +259,25 @@ const VIEW = {
 const INNER = 0.12;
 let SCALE = { lo: 0, span: 1 };
 
-function computeScale() {
-  let lo = Infinity, hi = -Infinity;
-  for (const st of S.steps) for (const t of st.tools.values()) {
-    const v = Math.log10(Math.max(1, t.score || 1));
-    if (v < lo) lo = v;
-    if (v > hi) hi = v;
-  }
-  SCALE = { lo: isFinite(lo) ? lo : 0, span: (hi - lo) || 1 };
+// The newest list sets the scale, so dots do not jump when the week changes. The
+// smallest twentieth is left out and sits on the inner edge: one post with 40
+// points among tools with 50,000 stars squeezed everything into the outer ring.
+function scaleOf(belongs) {
+  const logs = (steps) => steps.flatMap((st) => [...st.tools.values()].filter(belongs).map((t) => Math.log10(Math.max(1, t.score || 1)))).sort((a, b) => a - b);
+  const now = logs(S.steps.slice(-1)), all = logs(S.steps);
+  const low = now.length ? now : all;
+  const lo = low[Math.floor(low.length / 20)] ?? 0, hi = all.at(-1) ?? 0;
+  return { lo, span: hi - lo || 1 };
 }
-const radial = (score) => INNER + (1 - INNER) * (Math.log10(Math.max(1, score || 1)) - SCALE.lo) / SCALE.span;
+const along = (score, sc, inner) => inner + (1 - inner) * Math.max(0, (Math.log10(Math.max(1, score || 1)) - sc.lo) / sc.span);
+function computeScale() { SCALE = scaleOf(() => true); }
+const radial = (score) => along(score, SCALE, INNER);
 
 // When one category is open, its own score range fills the fan.
-function computeLocalScale(cat) {
-  let lo = Infinity, hi = -Infinity;
-  for (const st of S.steps) for (const t of st.tools.values()) {
-    if (t.cat !== cat) continue;
-    const v = Math.log10(Math.max(1, t.score || 1));
-    if (v < lo) lo = v;
-    if (v > hi) hi = v;
-  }
-  const pad = 0.04 * ((hi - lo) || 1);
-  return { lo: lo - pad, span: (hi - lo) + 2 * pad || 1 };
-}
+const FAN_INNER = 0.22;
+const computeLocalScale = (cat) => scaleOf((t) => t.cat === cat);
 let LOCAL = null;
-const radialIn = (score) => {
-  const sc = LOCAL || SCALE;
-  return 0.22 + 0.78 * (Math.log10(Math.max(1, score || 1)) - sc.lo) / sc.span;
-};
+const radialIn = (score) => along(score, LOCAL || SCALE, FAN_INNER);
 
 function sectorOf(cat, cats) {
   const i = cats.indexOf(cat), n = cats.length;
@@ -389,7 +380,7 @@ function renderRadar() {
     labels += `<text class="fan-title" x="${v.cx}" y="${v.cy + 30}" text-anchor="middle" fill="${col}">${esc(catName(S.cat))}</text>`;
     // Scale notes along the left edge, from the real score range.
     [0.5, 1].forEach((k) => {
-      const score = Math.pow(10, LOCAL.lo + ((k - 0.22) / 0.78) * LOCAL.span);
+      const score = Math.pow(10, LOCAL.lo + ((k - FAN_INNER) / (1 - FAN_INNER)) * LOCAL.span);
       const r = v.r * k;
       labels += `<text class="scale" x="${(v.cx + r * Math.cos(v.a0) + 10).toFixed(1)}" y="${(v.cy + r * Math.sin(v.a0) - 8).toFixed(1)}" text-anchor="start">${fmtNum(Math.round(score))}</text>`;
     });
