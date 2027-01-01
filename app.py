@@ -326,7 +326,8 @@ def main():
         min_size=(920, 640),
         js_api=api,
     )
-    webview.start(debug=False)
+    # Not private: the saved tools are still there the next time.
+    webview.start(debug=False, private_mode=False)
 
 
 if __name__ == "__main__":
