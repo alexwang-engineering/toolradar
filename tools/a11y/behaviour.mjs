@@ -283,6 +283,18 @@ await check('the list on screen can be downloaded, and no cell runs as a formula
   })
 })
 
+await check('a tap beside a dot opens the nearest tool', async () => {
+  await open('#cat=ai', async page => {
+    const spot = await page.evaluate(() => {
+      const g = document.querySelector('#radarDots .pt'), b = g.querySelector('.dot').getBoundingClientRect()
+      return [b.left + b.width / 2, b.top + b.height / 2 - 9, nearestDot(b.left + b.width / 2, b.top + b.height / 2 - 9)]
+    })
+    await page.touchscreen.tap(spot[0], spot[1])
+    await page.waitForFunction(() => location.hash.includes('tool='))
+    assert.equal(new URLSearchParams(new URL(page.url()).hash.slice(1)).get('tool'), spot[2])
+  }, phone)
+})
+
 // --- end of checks ---
 await browser.close()
 server.close()

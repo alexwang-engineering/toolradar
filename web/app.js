@@ -1003,10 +1003,24 @@ async function refresh() {
 }
 
 // ── Events ────────────────────────────────────────────────────
+const TAP_REACH = 24;  // pixels
+function nearestDot(x, y) {
+  let best = null, reach = TAP_REACH;
+  for (const g of $("radarDots").children) {
+    const b = g.querySelector(".dot").getBoundingClientRect();
+    const d = Math.hypot(b.left + b.width / 2 - x, b.top + b.height / 2 - y);
+    if (d < reach) { reach = d; best = g.dataset.key; }
+  }
+  return best;
+}
 const radar = $("radar");
 radar.addEventListener("click", (e) => {
   const g = e.target.closest("g.pt");
   if (g) { S.focus = g.dataset.key; openDrawer(g.dataset.key); return; }
+  // In an open category a tap beside a dot means the nearest one: on a phone a
+  // dot is four pixels wide.
+  const near = S.cat && nearestDot(e.clientX, e.clientY);
+  if (near) { S.focus = near; openDrawer(near); return; }
   const el = e.target.closest("[data-cat]");
   if (el && !S.cat) setCat(el.dataset.cat);
 });
