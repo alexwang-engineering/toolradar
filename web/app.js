@@ -30,6 +30,42 @@ const CATS = {
 const catName = (id) => CATS[id]?.name || id;
 const catCol = (id) => CATS[id]?.col || "#9fb4ba";
 
+// ── Last visit ────────────────────────────────────────────────
+// The collection that was newest when you were last here. Only of use when more
+// than one has come out since; otherwise "since the last collection" says it.
+let seenKey = null;
+try {
+  seenKey = localStorage.getItem("toolradar-seen");
+} catch (_) { /* no storage: every visit is the first */ }
+function rememberVisit() {
+  try { localStorage.setItem("toolradar-seen", S.steps.at(-1).key); } catch (_) {}
+}
+function lastVisit() {
+  const i = S.steps.findIndex((st) => st.key === seenKey);
+  return i >= 0 && i < S.steps.length - 2 ? S.steps[i] : null;
+}
+function newSince(visit) {
+  const until = S.steps.slice(0, S.steps.indexOf(visit) + 1);
+  return shown().list.filter((t) => !until.some((st) => st.tools.has(t.key)));
+}
+
+// ── Saved tools ───────────────────────────────────────────────
+function loadSaved() {
+  try {
+    const saved = JSON.parse(localStorage.getItem("toolradar-saved"));
+    return Object.fromEntries(Object.entries(saved || {}).filter(([, name]) => typeof name === "string"));
+  } catch (_) { return {}; }
+}
+function toggleSaved(tool) {
+  const next = { ...S.saved };
+  if (next[tool.key]) delete next[tool.key]; else next[tool.key] = tool.name;
+  S.saved = next;
+  if (!Object.keys(next).length) S.savedOnly = false;
+  try { localStorage.setItem("toolradar-saved", JSON.stringify(next)); } catch (_) { toast("This browser does not keep saved tools"); }
+  render();
+  return !!next[tool.key];
+}
+
 // ── State ─────────────────────────────────────────────────────
 const S = {
   data: null,          // tools.json as loaded
@@ -41,6 +77,10 @@ const S = {
   trails: true,
   compare: [],         // tool keys, at most 3
   focus: null,         // keyboard-focused tool key
+  saved: loadSaved(),  // {key: name} of the tools you saved in this browser
+  savedOnly: false,
+  hnOnly: false,       // only tools shown on Hacker News
+  comparing: false,    // the comparison is open in the drawer
   openKey: null,       // tool shown in the drawer
   showAll: false,
   sort: "rank",        // order of a category's list, a key of SORTS
@@ -185,12 +225,15 @@ async function loadData() {
     S.data = await r.json();
   } catch (e) {
     S.data = null;
+    $("emptyTitle").textContent = "The list did not load";
+    $("retryBtn").classList.remove("hidden");
     $("emptyText").textContent = HOSTED
-      ? "The list could not be loaded. Try again in a minute."
+      ? "Check the connection, then try again."
       : `The list could not be loaded (${e.message}). Collect it now.`;
   }
   if (!S.data?.categories?.length) { $("empty").classList.remove("hidden"); return; }
   $("empty").classList.add("hidden");
+  $("retryBtn").classList.add("hidden");
 
   let weeks = [];
   try {
@@ -206,11 +249,18 @@ async function loadData() {
 
   readHash();
   render();
+  rememberVisit();
 }
 
 // Tools of the shown week, with rank change and previous score computed
 // against the week before it.
+let lastShown = {};
 function shown() {
+  // Asked for several times per redraw; the answer only depends on these two.
+  if (lastShown.steps !== S.steps || lastShown.step !== S.step) lastShown = { steps: S.steps, step: S.step, answer: compareWithBefore() };
+  return lastShown.answer;
+}
+function compareWithBefore() {
   const cur = S.steps[S.step];
   const prev = S.steps[S.step - 1];
   const earlier = S.steps.slice(0, Math.max(0, S.step - 1));
@@ -241,13 +291,17 @@ function shown() {
 
 function matches(t) {
   if (S.lang && t.lang !== S.lang) return false;
+  if (S.hnOnly && !t.hn) return false;
+  if (S.savedOnly && !S.saved[t.key]) return false;
   if (!S.query) return true;
   const all = [t.name, t.desc, catName(t.cat), ...(t.tags || [])].join("\n").toLowerCase();
   return words().every((w) => all.includes(w));
 }
 const words = () => S.query.toLowerCase().split(/\s+/).filter(Boolean);
 const inName = (t) => words().every((w) => t.name.toLowerCase().includes(w));
-const filtering = () => !!(S.query || S.lang);
+const filtering = () => !!(S.query || S.lang || S.savedOnly || S.hnOnly);
+
+const narrowView = () => window.innerWidth < 600;
 
 // ── Geometry ──────────────────────────────────────────────────
 // SVG units, viewBox 800 × 720. Overview: a full circle. Zoomed: one category
@@ -256,37 +310,28 @@ const VIEW = {
   full: { cx: 400, cy: 360, r: 290 },
   fan: { cx: 400, cy: 650, r: 470, a0: -Math.PI * 0.86, a1: -Math.PI * 0.14 },
 };
-const INNER = 0.12;
+const INNER = 0.3;
 let SCALE = { lo: 0, span: 1 };
 
-function computeScale() {
-  let lo = Infinity, hi = -Infinity;
-  for (const st of S.steps) for (const t of st.tools.values()) {
-    const v = Math.log10(Math.max(1, t.score || 1));
-    if (v < lo) lo = v;
-    if (v > hi) hi = v;
-  }
-  SCALE = { lo: isFinite(lo) ? lo : 0, span: (hi - lo) || 1 };
+// The newest list sets the scale, so dots do not jump when the week changes. The
+// smallest twentieth is left out and sits on the inner edge: one post with 40
+// points among tools with 50,000 stars squeezed everything into the outer ring.
+function scaleOf(belongs) {
+  const logs = (steps) => steps.flatMap((st) => [...st.tools.values()].filter(belongs).map((t) => Math.log10(Math.max(1, t.score || 1)))).sort((a, b) => a - b);
+  const now = logs(S.steps.slice(-1)), all = logs(S.steps);
+  const low = now.length ? now : all;
+  const lo = low[Math.floor(low.length / 20)] ?? 0, hi = all.at(-1) ?? 0;
+  return { lo, span: hi - lo || 1 };
 }
-const radial = (score) => INNER + (1 - INNER) * (Math.log10(Math.max(1, score || 1)) - SCALE.lo) / SCALE.span;
+const along = (score, sc, inner) => inner + (1 - inner) * Math.max(0, (Math.log10(Math.max(1, score || 1)) - sc.lo) / sc.span);
+function computeScale() { SCALE = scaleOf(() => true); }
+const radial = (score) => along(score, SCALE, INNER);
 
 // When one category is open, its own score range fills the fan.
-function computeLocalScale(cat) {
-  let lo = Infinity, hi = -Infinity;
-  for (const st of S.steps) for (const t of st.tools.values()) {
-    if (t.cat !== cat) continue;
-    const v = Math.log10(Math.max(1, t.score || 1));
-    if (v < lo) lo = v;
-    if (v > hi) hi = v;
-  }
-  const pad = 0.04 * ((hi - lo) || 1);
-  return { lo: lo - pad, span: (hi - lo) + 2 * pad || 1 };
-}
+const FAN_INNER = 0.22;
+const computeLocalScale = (cat) => scaleOf((t) => t.cat === cat);
 let LOCAL = null;
-const radialIn = (score) => {
-  const sc = LOCAL || SCALE;
-  return 0.22 + 0.78 * (Math.log10(Math.max(1, score || 1)) - sc.lo) / sc.span;
-};
+const radialIn = (score) => along(score, LOCAL || SCALE, FAN_INNER);
 
 function sectorOf(cat, cats) {
   const i = cats.indexOf(cat), n = cats.length;
@@ -362,6 +407,10 @@ function renderControls() {
   range.setAttribute("aria-valuetext", $("weekLabel").textContent);
   $("trailBtn").setAttribute("aria-pressed", String(S.trails));
   $("backBtn").classList.toggle("hidden", !S.cat);
+  const saved = Object.keys(S.saved).length;
+  $("savedBtn").classList.toggle("hidden", !saved);
+  $("savedBtn").textContent = `Saved ${saved}`;
+  $("savedBtn").setAttribute("aria-pressed", String(S.savedOnly));
 }
 
 function renderRadar() {
@@ -389,14 +438,13 @@ function renderRadar() {
     labels += `<text class="fan-title" x="${v.cx}" y="${v.cy + 30}" text-anchor="middle" fill="${col}">${esc(catName(S.cat))}</text>`;
     // Scale notes along the left edge, from the real score range.
     [0.5, 1].forEach((k) => {
-      const score = Math.pow(10, LOCAL.lo + ((k - 0.22) / 0.78) * LOCAL.span);
+      const score = Math.pow(10, LOCAL.lo + ((k - FAN_INNER) / (1 - FAN_INNER)) * LOCAL.span);
       const r = v.r * k;
       labels += `<text class="scale" x="${(v.cx + r * Math.cos(v.a0) + 10).toFixed(1)}" y="${(v.cy + r * Math.sin(v.a0) - 8).toFixed(1)}" text-anchor="start">${fmtNum(Math.round(score))}</text>`;
     });
   } else {
     const v = VIEW.full;
     [0.25, 0.5, 0.75, 1].forEach((k) => { grid += `<circle class="grid" cx="${v.cx}" cy="${v.cy}" r="${v.r * k}"/>`; });
-    const narrow = window.innerWidth < 600;
     cats.forEach((id) => {
       const [a0, a1] = sectorOf(id, cats);
       const [x0, y0] = [v.cx + v.r * Math.cos(a0), v.cy + v.r * Math.sin(a0)];
@@ -406,7 +454,7 @@ function renderRadar() {
       const am = (a0 + a1) / 2;
       const [lx, ly] = [v.cx + (v.r + 26) * Math.cos(am), v.cy + (v.r + 26) * Math.sin(am)];
       const anchor = Math.cos(am) > 0.2 ? "start" : Math.cos(am) < -0.2 ? "end" : "middle";
-      const name = narrow ? catName(id).split(" & ")[0] : catName(id);
+      const name = narrowView() ? catName(id).split(" & ")[0] : catName(id);
       labels += `<text class="lbl" data-cat="${esc(id)}" x="${lx}" y="${ly}" text-anchor="${anchor}" dominant-baseline="middle"><title>${esc(catName(id))}</title>${esc(name)}</text>`;
     });
   }
@@ -417,12 +465,13 @@ function renderRadar() {
   const layer = $("radarDots");
   const visible = list.filter((t) => !S.cat || t.cat === S.cat);
   const keep = new Set();
+  const drawn = new Map([...layer.children].map((g) => [g.dataset.key, g]));
   const pos = new Map();
   visible.forEach((t) => {
     const [x, y] = place(t, t.score, cats);
     pos.set(t.key, [x, y]);
     keep.add(t.key);
-    let g = layer.querySelector(`g[data-key="${CSS.escape(t.key)}"]`);
+    let g = drawn.get(t.key);
     if (!g) {
       g = document.createElementNS("http://www.w3.org/2000/svg", "g");
       g.setAttribute("class", "pt enter");
@@ -476,10 +525,11 @@ function renderRadar() {
     order.forEach((t) => {
       const [x, y] = pos.get(t.key);
       const label = t.name.split("/").pop();
-      const w = label.length * 8 + 4;
+      const size = narrowView() ? 26 : 15;   // drawn at less than half size on a phone
+      const w = label.length * size * 0.54 + 4;
       const left = x > VIEW.fan.cx;
       const x0 = left ? x - 10 - w : x + 10;
-      const box = [x0, y - 10, x0 + w, y + 8];
+      const box = [x0, y - size * 0.7, x0 + w, y + size * 0.5];
       if (boxes.some((b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) return;
       boxes.push(box);
       names += `<text class="name" x="${(left ? x - 10 : x + 10).toFixed(1)}" y="${(y + 4).toFixed(1)}" text-anchor="${left ? "end" : "start"}">${esc(label)}</text>`;
@@ -503,6 +553,10 @@ function renderLangs() {
   list.forEach((t) => { if (t.lang && (!S.cat || t.cat === S.cat)) counts.set(t.lang, (counts.get(t.lang) || 0) + 1); });
   const top = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8);
   if (S.lang && !top.some(([l]) => l === S.lang)) top.push([S.lang, counts.get(S.lang) || 0]);
+  const posts = list.filter((t) => t.hn && (!S.cat || t.cat === S.cat)).length;
+  $("hnBtn").classList.toggle("hidden", !posts && !S.hnOnly);
+  $("hnBtn").innerHTML = `Hacker News <span>${posts}</span>`;
+  $("hnBtn").setAttribute("aria-pressed", String(S.hnOnly));
   $("langs").innerHTML = !top.length ? "" : `<span class="langs__label">Language</span>` + top.map(([l, n]) =>
     `<button type="button" class="chip" data-lang="${esc(l)}" aria-pressed="${S.lang === l}">${esc(l)} <span>${n}</span></button>`
   ).join("");
@@ -538,13 +592,16 @@ function renderPanel() {
   const since = prev ? `since ${fmtDate(prev.date, { day: "numeric", month: "long" })}` : "since the last collection";
   if (filtering()) {
     const hits = list.filter((t) => (!S.cat || t.cat === S.cat) && matches(t)).sort((a, b) => inName(b) - inName(a) || b.score - a.score);
-    const what = [S.query && `“${esc(S.query)}”`, S.lang && esc(S.lang)].filter(Boolean).join(" in ");
+    const gone = S.savedOnly ? Object.entries(S.saved).filter(([key]) => !list.some((t) => t.key === key)) : [];
+    const what = [S.savedOnly && "your saved tools", S.hnOnly && "Hacker News", S.query && `“${esc(S.query)}”`, S.lang && esc(S.lang)].filter(Boolean).join(" in ");
     announce(`${hits.length} ${hits.length === 1 ? "match" : "matches"}`);
     p.innerHTML = `<h2>${hits.length} ${hits.length === 1 ? "match" : "matches"}</h2>
       <p class="sub">for ${what}, ${S.cat ? `in ${esc(catName(S.cat))}` : "across every category"}</p>`
       + (hits.length ? `<ul class="list">${(S.showAll ? hits : hits.slice(0, 20)).map((t, i) => row(t, i)).join("")}</ul>`
           + (hits.length > 20 ? `<button class="more" type="button" id="more">${S.showAll ? "Show the first 20" : `Show all ${hits.length}`}</button>` : "")
-                     : `<p class="sub">Try a shorter word, or another language.</p>`);
+                     : `<p class="sub">Try a shorter word, or another language.</p>`)
+      + (gone.length ? `<h2 class="side__sub">Saved, not on this list</h2><ul class="list">${gone.map(([key, name]) =>
+        `<li><a class="gone" ${isWebUrl(key) ? `href="${esc(key)}" target="_blank" rel="noopener noreferrer"` : ""}>${esc(name)}</a></li>`).join("")}</ul>` : "") + (hits.length ? DOWNLOAD : "");
     return;
   }
   if (S.cat) {
@@ -554,14 +611,15 @@ function renderPanel() {
       <p class="sub">${tools.length} tools. Changes are ${since}.</p>
       <label class="sort">Order <select id="sort">${Object.entries(SORTS).map(([k, [label]]) => `<option value="${k}"${k === S.sort ? " selected" : ""}>${label}</option>`).join("")}</select></label>
       <ul class="list">${shownList.map((t, i) => row(t, i)).join("")}</ul>`
-      + (tools.length > 10 ? `<button class="more" type="button" id="more">${S.showAll ? "Show the first 10" : `Show all ${tools.length}`}</button>` : "");
+      + (tools.length > 10 ? `<button class="more" type="button" id="more">${S.showAll ? "Show the first 10" : `Show all ${tools.length}`}</button>` : "") + DOWNLOAD;
     return;
   }
   const st = S.steps[S.step];
   const s = st.live ? pickOfTheDay(list) : null;
   const climbers = list.filter((t) => t.rc > 0).sort((a, b) => b.rc - a.rc || b.score - a.score).slice(0, 8);
   const gaining = list.filter((t) => t.gained > 0).sort((a, b) => b.gained - a.gained).slice(0, 5);
-  const fresh = list.filter((t) => t.was === "absent").sort((a, b) => b.score - a.score);
+  const visit = st.live ? lastVisit() : null;
+  const fresh = (visit ? newSince(visit) : list.filter((t) => t.was === "absent")).sort((a, b) => b.score - a.score);
   p.innerHTML = (s ? `<div class="pick">
       <small>Pick of the day</small>
       <b>${esc(s.name)}</b>
@@ -573,7 +631,7 @@ function renderPanel() {
                        : `<p class="sub">${prev ? "Nothing climbed in its category." : "Movement shows from the second collection onwards."}</p>`)
     + (gaining.length ? `<h2 class="side__sub">Most gained ${since}</h2>
       <ul class="list" id="gaining">${gaining.map((t, i) => row(t, i, gain(t.gained))).join("")}</ul>` : "")
-    + (fresh.length ? `<h2 class="side__sub">${fresh.length} new ${since}</h2>
+    + (fresh.length ? `<h2 class="side__sub">${fresh.length} new ${visit ? `since your last visit (${fmtDate(visit.date, { day: "numeric", month: "long" })})` : since}</h2>
       <ul class="list">${(S.showAllNew ? fresh : fresh.slice(0, 8)).map((t, i) => row(t, i)).join("")}</ul>`
       + (fresh.length > 8 ? `<button class="more" type="button" id="moreNew">${S.showAllNew ? "Show the top 8" : `Show all ${fresh.length} new tools`}</button>` : "") : "");
 }
@@ -587,6 +645,30 @@ function renderTray() {
   }).join("");
   $("compareBtn").disabled = S.compare.length < 2;
   $("compareBtn").textContent = S.compare.length < 2 ? "Add one more to compare" : `Compare ${S.compare.length}`;
+}
+
+// ── Download ──────────────────────────────────────────────────
+const DOWNLOAD = `<button class="more" type="button" id="csv">Download this list (CSV)</button>`;
+
+// Names and descriptions come from strangers: a cell that starts like a formula
+// gets a quote mark in front, so a spreadsheet shows it instead of running it.
+const csvCell = (v) => {
+  const s = String(v ?? "");
+  return `"${(typeof v === "string" && /^[=+\-@\t\r]/.test(s) ? "'" + s : s).replace(/"/g, '""')}"`;
+};
+function listAsCsv() {
+  const tools = shown().list.filter((t) => (!S.cat || t.cat === S.cat) && matches(t)).sort((a, b) => b.score - a.score);
+  const rows = tools.map((t) => [t.name, catName(t.cat), t.rank, t.score, unit(t), t.gained, t.lang, t.url, t.desc]);
+  return [["Name", "Category", "Rank", "Score", "Unit", "Gained", "Language", "Address", "Description"], ...rows]
+    .map((r) => r.map(csvCell).join(",")).join("\r\n");
+}
+function downloadCsv() {
+  if (window.pywebview) { copyCmd(listAsCsv(), "List copied; paste it into a spreadsheet"); return; }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob(["\ufeff", listAsCsv()], { type: "text/csv" }));
+  a.download = `toolradar-${S.steps[S.step].key}${S.cat ? "-" + S.cat : ""}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
 
 // ── Linked highlight (list ↔ radar) ───────────────────────────
@@ -691,10 +773,15 @@ function sparkline(key, w = 220, h = 44) {
   return `<svg class="spark" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="Over ${vals.length} collections, from ${fmtNum(vals[0])} to ${fmtNum(vals[vals.length - 1])}"><path d="${d}"/>${pts[last] != null ? `<circle cx="${xs(last).toFixed(1)}" cy="${ys(pts[last]).toFixed(1)}" r="3"/>` : ""}</svg>`;
 }
 
-function openDrawer(key) {
+// The list on the right at the moment a tool was opened, for Previous and Next.
+let walk = [];
+
+function openDrawer(key, focusId) {
   const tool = findTool(key);
   if (!tool) return;
   if ($("drawer").classList.contains("hidden")) lastFocus = document.activeElement;
+  if (!S.openKey) walk = [...new Set([...$("panel").querySelectorAll(".list button[data-key]")].map((b) => b.dataset.key))];
+  const at = walk.indexOf(key);
   S.openKey = key;
   writeHash();
   const ch = changeText(tool);
@@ -713,6 +800,7 @@ function openDrawer(key) {
   const picked = S.compare.includes(key);
 
   $("drawerBody").innerHTML = `
+    ${at >= 0 && walk.length > 1 ? `<div class="d-walk"><button type="button" class="chip" id="prevTool"${at ? "" : " disabled"}>Previous</button><span>${at + 1} of ${walk.length}</span><button type="button" class="chip" id="nextTool"${at < walk.length - 1 ? "" : " disabled"}>Next</button></div>` : ""}
     <span class="d-cat" style="--c:${catCol(tool.cat)}"><i></i>${esc(catName(tool.cat))}</span>
     <h2 class="d-title" id="dTitle">${esc(tool.name)}</h2>
     <p class="d-desc">${esc(tool.desc) || "No description."}</p>
@@ -726,6 +814,7 @@ function openDrawer(key) {
     ${spark ? `<div class="d-sec"><h3>${tool.hn ? "Points" : "Stars"} over the last ${S.steps.length} collections</h3>${spark}</div>` : ""}
     <div class="acts">
       <button class="btn btn--ghost" id="cmpToggle" type="button" aria-pressed="${picked}">${picked ? "Remove from comparison" : "Add to comparison"}</button>
+      <button class="btn btn--ghost" id="saveBtn" type="button" aria-pressed="${!!S.saved[key]}">${S.saved[key] ? "Saved" : "Save"}</button>
       <button class="btn btn--ghost" id="shareBtn" type="button">Copy link to this tool</button>
     </div>
 ${gh ? `<div class="d-sec"><h3>Get the code</h3>${cmd(`git clone --depth=1 https://github.com/${gh[1]}/${repo}.git`)}</div>` : ""}
@@ -748,12 +837,19 @@ ${gh ? `<div class="d-sec"><h3>Get the code</h3>${cmd(`git clone --depth=1 https
 
   const body = $("drawerBody");
   body.querySelectorAll("[data-copy]").forEach((b) => b.addEventListener("click", () => copyCmd(b.dataset.copy)));
+  $("prevTool")?.addEventListener("click", () => openDrawer(walk[at - 1], "prevTool"));
+  $("nextTool")?.addEventListener("click", () => openDrawer(walk[at + 1], "nextTool"));
   $("dOpen")?.addEventListener("click", (e) => { if (window.pywebview) { e.preventDefault(); openUrl(tool.url); } });
   $("dTalk")?.addEventListener("click", (e) => { if (window.pywebview) { e.preventDefault(); openUrl(tool.talk); } });
   $("cmpToggle").addEventListener("click", (e) => {
     if (!toggleCompare(key)) return;
     const on = S.compare.includes(key);
     e.currentTarget.textContent = on ? "Remove from comparison" : "Add to comparison";
+    e.currentTarget.setAttribute("aria-pressed", String(on));
+  });
+  $("saveBtn").addEventListener("click", (e) => {
+    const on = toggleSaved(tool);
+    e.currentTarget.textContent = on ? "Saved" : "Save";
     e.currentTarget.setAttribute("aria-pressed", String(on));
   });
   $("shareBtn").addEventListener("click", () => copyCmd(location.href, "Link copied"));
@@ -769,7 +865,7 @@ ${gh ? `<div class="d-sec"><h3>Get the code</h3>${cmd(`git clone --depth=1 https
       loadRepoInfo(tool.url);
     }
   }
-  showDrawer();
+  showDrawer(focusId);
 }
 
 function openCompare() {
@@ -792,23 +888,30 @@ function openCompare() {
       ${rows.map(([label, f]) => `<div class="cmp__row"><span>${label}</span>${tools.map((t) => `<div>${f(t)}</div>`).join("")}</div>`).join("")}
       ${S.steps.length > 1 ? `<div class="cmp__row"><span>Over ${S.steps.length} collections</span>${tools.map((t) => `<div>${sparkline(t.key, 110, 36) || "–"}</div>`).join("")}</div>` : ""}
     </div>
+    <div class="acts cmp__acts"><button class="btn btn--ghost" id="shareCmp" type="button">Copy link to this comparison</button></div>
     <p class="note">Stars are GitHub stars and points are Hacker News points, so the two are not directly comparable.</p>`;
+  S.comparing = true;
+  writeHash();
+  $("shareCmp").addEventListener("click", () => copyCmd(location.href, "Link copied"));
   showDrawer();
 }
 
 // The page behind the open drawer is inert, so Tab stays inside the dialog
 // and screen readers don't wander into it.
 const BEHIND_DRAWER = ["shell", "tray", "empty", "skip"];
-function showDrawer() {
+function showDrawer(focusId) {
   $("drawer").classList.remove("hidden");
   for (const id of BEHIND_DRAWER) $(id)?.setAttribute("inert", "");
-  $("drawerClose").focus();
+  const wanted = focusId && $(focusId);
+  (wanted && !wanted.disabled ? wanted : $("drawerClose")).focus();
+  if (focusId) announce($("dTitle").textContent);
 }
 
 function closeDrawer() {
   for (const id of BEHIND_DRAWER) $(id)?.removeAttribute("inert");
   $("drawer").classList.add("hidden");
   S.openKey = null;
+  S.comparing = false;
   writeHash();
   lastFocus?.focus?.();
 }
@@ -869,20 +972,33 @@ async function loadGhState(url, repo) {
 
 // ── Shareable state in the address (#cat=ai&lang=Go&tool=…) ──
 let applyingHash = false;
+let ownBack = false;   // a step back that the page itself asked for
 function writeHash() {
-  if (!S.steps.length || applyingHash) return;
+  const what = S.openKey ? findTool(S.openKey)?.name : S.cat ? catName(S.cat) : S.query;
+  document.title = what ? `${what} · ToolRadar` : "ToolRadar";
+  if (!S.steps.length || applyingHash || ownBack) return;
   const p = new URLSearchParams();
   if (S.cat) p.set("cat", S.cat);
   if (S.lang) p.set("lang", S.lang);
   if (S.query) p.set("q", S.query);
+  if (S.hnOnly) p.set("from", "hn");
   if (S.step !== S.steps.length - 1) p.set("week", S.steps[S.step].key);
   if (!S.trails) p.set("trails", "off");
   if (S.cat && S.sort !== "rank") p.set("sort", S.sort);
   if (S.compare.length) p.set("compare", S.compare.join(" "));
   if (S.openKey) p.set("tool", S.openKey);
+  if (S.comparing) p.set("show", "comparison");
   const h = p.toString();
   const next = location.pathname + location.search + (h ? "#" + h : "");
-  if (next !== location.pathname + location.search + location.hash) history.replaceState(null, "", next);
+  if (next === location.pathname + location.search + location.hash) return;
+  // Opening a category or a tool adds a step, so the Back button closes it
+  // instead of leaving the page. Closing it in the page takes that step back.
+  const before = new URLSearchParams(location.hash.slice(1));
+  const added = ["tool", "show", "cat"].find((k) => p.has(k) && !before.has(k));
+  const step = window.history.state?.opened;
+  if (step && !p.has(step)) { ownBack = true; window.history.back(); return; }
+  if (added) window.history.pushState({ opened: added }, "", next);
+  else window.history.replaceState(window.history.state, "", next);
 }
 
 function readHash() {
@@ -894,12 +1010,14 @@ function readHash() {
   S.cat = ids.has(p.get("cat")) ? p.get("cat") : null;
   S.lang = p.get("lang") || null;
   S.query = p.get("q") || "";
+  S.hnOnly = p.get("from") === "hn";
   $("search").value = S.query;
   S.trails = p.get("trails") !== "off";
   S.sort = Object.hasOwn(SORTS, p.get("sort") ?? "") ? p.get("sort") : "rank";
   S.compare = (p.get("compare") || "").split(" ").filter((k) => all.has(k)).slice(0, 3);
   const tool = p.get("tool");
   if (tool && all.has(tool)) setTimeout(() => openDrawer(tool), 0);
+  else if (p.has("show") && S.compare.length > 1) setTimeout(openCompare, 0);
   else if (S.openKey) closeDrawer();
 }
 
@@ -932,10 +1050,24 @@ async function refresh() {
 }
 
 // ── Events ────────────────────────────────────────────────────
+const TAP_REACH = 24;  // pixels
+function nearestDot(x, y) {
+  let best = null, reach = TAP_REACH;
+  for (const g of $("radarDots").children) {
+    const b = g.querySelector(".dot").getBoundingClientRect();
+    const d = Math.hypot(b.left + b.width / 2 - x, b.top + b.height / 2 - y);
+    if (d < reach) { reach = d; best = g.dataset.key; }
+  }
+  return best;
+}
 const radar = $("radar");
 radar.addEventListener("click", (e) => {
   const g = e.target.closest("g.pt");
   if (g) { S.focus = g.dataset.key; openDrawer(g.dataset.key); return; }
+  // In an open category a tap beside a dot means the nearest one: on a phone a
+  // dot is four pixels wide.
+  const near = S.cat && nearestDot(e.clientX, e.clientY);
+  if (near) { S.focus = near; openDrawer(near); return; }
   const el = e.target.closest("[data-cat]");
   if (el && !S.cat) setCat(el.dataset.cat);
 });
@@ -971,6 +1103,7 @@ $("panel").addEventListener("click", (e) => {
     $(id)?.focus();   // the list was redrawn; keep keyboard focus on the toggle
     return;
   }
+  if (e.target.id === "csv") { downloadCsv(); return; }
   const b = e.target.closest("button[data-key]");
   if (b) openDrawer(b.dataset.key);
 });
@@ -1000,6 +1133,13 @@ $("search").addEventListener("input", (e) => {
   render();
 });
 $("weekRange").addEventListener("input", (e) => { stopPlay(); setStep(Number(e.target.value)); });
+$("savedBtn").addEventListener("click", () => {
+  S.savedOnly = !S.savedOnly;
+  if (S.savedOnly) S.cat = null;
+  S.showAll = false;
+  render();
+});
+$("hnBtn").addEventListener("click", () => { S.hnOnly = !S.hnOnly; S.showAll = false; render(); });
 $("trailBtn").addEventListener("click", () => { S.trails = !S.trails; render(); });
 
 function stopPlay() {
@@ -1029,6 +1169,7 @@ $("trayClear").addEventListener("click", () => { S.compare = []; renderTray(); r
 
 $("refreshBtn").addEventListener("click", refresh);
 $("emptyFetchBtn").addEventListener("click", refresh);
+$("retryBtn").addEventListener("click", loadData);
 $("skip").addEventListener("click", (e) => { e.preventDefault(); $("search").focus(); });
 $("drawerClose").addEventListener("click", closeDrawer);
 $("drawerScrim").addEventListener("click", closeDrawer);
@@ -1054,6 +1195,10 @@ $("search").addEventListener("keydown", (e) => {
 });
 window.addEventListener("hashchange", () => {
   if (!S.steps.length) return;
+  if (ownBack) { ownBack = false; writeHash(); return; }
+  const now = new URLSearchParams(location.hash.slice(1));
+  const closing = (S.openKey && !now.has("tool")) || (S.comparing && !now.has("show"));
+  if (closing) { closeDrawer(); return; }
   applyingHash = true;
   readHash();
   applyingHash = false;
