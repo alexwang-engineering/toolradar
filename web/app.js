@@ -43,6 +43,7 @@ const S = {
   focus: null,         // keyboard-focused tool key
   openKey: null,       // tool shown in the drawer
   showAll: false,
+  sort: "rank",        // order of a category's list, a key of SORTS
   showAllNew: false,   // overview: every tool new since the last collection
 };
 let isWebview = false;
@@ -515,6 +516,13 @@ function row(t, i, number = fmtNum(t.score)) {
   </button></li>`;
 }
 
+const SORTS = {
+  rank: ["Most stars or points", (a, b) => a.rank - b.rank],
+  climb: ["Climbed the most", (a, b) => (b.rc ?? -99) - (a.rc ?? -99) || a.rank - b.rank],
+  gain: ["Gained the most", (a, b) => (b.gained ?? -1e9) - (a.gained ?? -1e9) || a.rank - b.rank],
+  name: ["Name", (a, b) => a.name.localeCompare(b.name, "en")],
+};
+
 function renderPanel() {
   const p = $("panel");
   const { list, prev } = shown();
@@ -531,12 +539,13 @@ function renderPanel() {
     return;
   }
   if (S.cat) {
-    const tools = list.filter((t) => t.cat === S.cat).sort((a, b) => a.rank - b.rank);
+    const tools = list.filter((t) => t.cat === S.cat).sort(SORTS[S.sort][1]);
     const shownList = S.showAll ? tools : tools.slice(0, 10);
     p.innerHTML = `<h2>${esc(catName(S.cat))}</h2>
-      <p class="sub">${tools.length} tools, ranked by stars and points. Changes are ${since}.</p>
+      <p class="sub">${tools.length} tools. Changes are ${since}.</p>
+      <label class="sort">Order <select id="sort">${Object.entries(SORTS).map(([k, [label]]) => `<option value="${k}"${k === S.sort ? " selected" : ""}>${label}</option>`).join("")}</select></label>
       <ul class="list">${shownList.map((t, i) => row(t, i)).join("")}</ul>`
-      + (tools.length > 10 ? `<button class="more" type="button" id="more">${S.showAll ? "Show the top 10" : `Show all ${tools.length}`}</button>` : "");
+      + (tools.length > 10 ? `<button class="more" type="button" id="more">${S.showAll ? "Show the first 10" : `Show all ${tools.length}`}</button>` : "");
     return;
   }
   const st = S.steps[S.step];
@@ -857,6 +866,7 @@ function writeHash() {
   if (S.query) p.set("q", S.query);
   if (S.step !== S.steps.length - 1) p.set("week", S.steps[S.step].key);
   if (!S.trails) p.set("trails", "off");
+  if (S.cat && S.sort !== "rank") p.set("sort", S.sort);
   if (S.compare.length) p.set("compare", S.compare.join(" "));
   if (S.openKey) p.set("tool", S.openKey);
   const h = p.toString();
@@ -875,6 +885,7 @@ function readHash() {
   S.query = p.get("q") || "";
   $("search").value = S.query;
   S.trails = p.get("trails") !== "off";
+  S.sort = Object.hasOwn(SORTS, p.get("sort") ?? "") ? p.get("sort") : "rank";
   S.compare = (p.get("compare") || "").split(" ").filter((k) => all.has(k)).slice(0, 3);
   const tool = p.get("tool");
   if (tool && all.has(tool)) setTimeout(() => openDrawer(tool), 0);
@@ -951,6 +962,13 @@ $("panel").addEventListener("click", (e) => {
   }
   const b = e.target.closest("button[data-key]");
   if (b) openDrawer(b.dataset.key);
+});
+$("panel").addEventListener("change", (e) => {
+  if (e.target.id !== "sort") return;
+  S.sort = e.target.value;
+  renderPanel();
+  writeHash();
+  $("sort").focus();
 });
 $("panel").addEventListener("mouseover", (e) => {
   const b = e.target.closest("button[data-key]");

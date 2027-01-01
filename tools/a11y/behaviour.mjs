@@ -163,6 +163,17 @@ await check('the overview lists what gained the most', async () => {
   })
 })
 
+await check('a category can be put in another order, and the address keeps it', async () => {
+  await open('#cat=ai', async page => {
+    await page.selectOption('#sort', 'gain')
+    assert.equal((await names(page))[0], 'ai/tool-5')
+    await page.reload()
+    assert.equal((await names(page))[0], 'ai/tool-5')
+    await page.selectOption('#sort', 'name')
+    assert.deepEqual((await names(page)).slice(0, 3), ['ai/tool-0', 'ai/tool-1', 'ai/tool-10'])
+  })
+})
+
 // --- end of checks ---
 await browser.close()
 server.close()
