@@ -224,3 +224,5 @@ body.hosted .stage__meta { min-height: 4.35em; min-height: 3lh; }
 }
 .gone { display: block; padding: 10px 0; color: var(--ink); overflow-wrap: anywhere; }
 #saveBtn[aria-pressed="true"] { border-color: var(--warn); color: var(--warn); }
+.d-walk { display: flex; align-items: center; gap: 10px; margin: -6px 44px 18px 0; font-size: 13px; color: var(--mute); }
+.chip:disabled { opacity: .45; cursor: default; }

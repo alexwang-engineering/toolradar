@@ -249,6 +249,20 @@ await check('the Back button closes a tool or a category before it leaves the pa
   })
 })
 
+await check('the next tool of the list opens without closing the panel', async () => {
+  await open('#cat=ai', async page => {
+    await page.click('#panel .list button')
+    assert.ok(await page.isDisabled('#prevTool'))
+    await page.click('#nextTool')
+    assert.equal(await text(page, '#dTitle'), 'ai/tool-1')
+    await page.keyboard.press('Enter')
+    assert.equal(await text(page, '#dTitle'), 'ai/tool-2')
+    assert.match(await text(page, '.d-walk'), /3 of 10/)
+    await page.click('#drawerClose')
+    await page.waitForFunction(() => location.hash === '#cat=ai')
+  })
+})
+
 // --- end of checks ---
 await browser.close()
 server.close()

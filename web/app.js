@@ -711,10 +711,15 @@ function sparkline(key, w = 220, h = 44) {
   return `<svg class="spark" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="Over ${vals.length} collections, from ${fmtNum(vals[0])} to ${fmtNum(vals[vals.length - 1])}"><path d="${d}"/>${pts[last] != null ? `<circle cx="${xs(last).toFixed(1)}" cy="${ys(pts[last]).toFixed(1)}" r="3"/>` : ""}</svg>`;
 }
 
-function openDrawer(key) {
+// The list on the right at the moment a tool was opened, for Previous and Next.
+let walk = [];
+
+function openDrawer(key, focusId) {
   const tool = findTool(key);
   if (!tool) return;
   if ($("drawer").classList.contains("hidden")) lastFocus = document.activeElement;
+  if (!S.openKey) walk = [...new Set([...$("panel").querySelectorAll(".list button[data-key]")].map((b) => b.dataset.key))];
+  const at = walk.indexOf(key);
   S.openKey = key;
   writeHash();
   const ch = changeText(tool);
@@ -733,6 +738,7 @@ function openDrawer(key) {
   const picked = S.compare.includes(key);
 
   $("drawerBody").innerHTML = `
+    ${at >= 0 && walk.length > 1 ? `<div class="d-walk"><button type="button" class="chip" id="prevTool"${at ? "" : " disabled"}>Previous</button><span>${at + 1} of ${walk.length}</span><button type="button" class="chip" id="nextTool"${at < walk.length - 1 ? "" : " disabled"}>Next</button></div>` : ""}
     <span class="d-cat" style="--c:${catCol(tool.cat)}"><i></i>${esc(catName(tool.cat))}</span>
     <h2 class="d-title" id="dTitle">${esc(tool.name)}</h2>
     <p class="d-desc">${esc(tool.desc) || "No description."}</p>
@@ -769,6 +775,8 @@ ${gh ? `<div class="d-sec"><h3>Get the code</h3>${cmd(`git clone --depth=1 https
 
   const body = $("drawerBody");
   body.querySelectorAll("[data-copy]").forEach((b) => b.addEventListener("click", () => copyCmd(b.dataset.copy)));
+  $("prevTool")?.addEventListener("click", () => openDrawer(walk[at - 1], "prevTool"));
+  $("nextTool")?.addEventListener("click", () => openDrawer(walk[at + 1], "nextTool"));
   $("dOpen")?.addEventListener("click", (e) => { if (window.pywebview) { e.preventDefault(); openUrl(tool.url); } });
   $("dTalk")?.addEventListener("click", (e) => { if (window.pywebview) { e.preventDefault(); openUrl(tool.talk); } });
   $("cmpToggle").addEventListener("click", (e) => {
@@ -795,7 +803,7 @@ ${gh ? `<div class="d-sec"><h3>Get the code</h3>${cmd(`git clone --depth=1 https
       loadRepoInfo(tool.url);
     }
   }
-  showDrawer();
+  showDrawer(focusId);
 }
 
 function openCompare() {
@@ -825,10 +833,12 @@ function openCompare() {
 // The page behind the open drawer is inert, so Tab stays inside the dialog
 // and screen readers don't wander into it.
 const BEHIND_DRAWER = ["shell", "tray", "empty", "skip"];
-function showDrawer() {
+function showDrawer(focusId) {
   $("drawer").classList.remove("hidden");
   for (const id of BEHIND_DRAWER) $(id)?.setAttribute("inert", "");
-  $("drawerClose").focus();
+  const wanted = focusId && $(focusId);
+  (wanted && !wanted.disabled ? wanted : $("drawerClose")).focus();
+  if (focusId) announce($("dTitle").textContent);
 }
 
 function closeDrawer() {
