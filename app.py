@@ -46,6 +46,11 @@ def _start_server():
     main()
 
 
+def _git_env() -> dict:
+    """git must fail, not wait for a name and password nobody can type here."""
+    return {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+
+
 def _is_clone_of(path: str, owner: str, repo: str) -> bool:
     """Whether the folder holds this repository and not another one of the same name."""
     import subprocess
@@ -194,7 +199,7 @@ class Api:
         os.makedirs(os.path.dirname(dest), exist_ok=True)
         try:
             r = subprocess.run(["git", "clone", "--depth=1", "--", canonical_clone_url(owner, repo), dest],
-                               capture_output=True, text=True, timeout=90)
+                               capture_output=True, text=True, timeout=90, env=_git_env())
             if r.returncode == 0:
                 return {"success": True, "path": dest}
             return {"success": False, "error": (r.stderr or r.stdout).strip()}
@@ -212,7 +217,8 @@ class Api:
         if not os.path.exists(dest):
             return {"success": False, "error": "Not cloned yet"}
         try:
-            r = subprocess.run(["git", "pull"], cwd=dest, capture_output=True, text=True, timeout=60)
+            r = subprocess.run(["git", "pull", "--ff-only"], cwd=dest, capture_output=True, text=True,
+                               timeout=60, env=_git_env())
             if r.returncode == 0:
                 return {"success": True, "output": r.stdout.strip() or "Already up to date"}
             return {"success": False, "error": r.stderr.strip()}

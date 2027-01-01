@@ -98,3 +98,19 @@ def test_a_folder_with_another_repo_of_the_same_name_is_not_ours(monkeypatch, tm
 def test_a_plain_folder_is_not_a_clone(monkeypatch, tmp_path):
     (tmp_path / "r").mkdir()
     assert _state(monkeypatch, tmp_path, (0, "", ""), (0, "", ""))["cloned"] is False
+
+
+def test_git_never_waits_for_a_password_or_merges(monkeypatch, tmp_path):
+    monkeypatch.setattr(app, "tool_path", lambda repo: tmp_path / repo)
+    calls = []
+
+    def fake_run(cmd, **kw):
+        calls.append((cmd, kw["env"]["GIT_TERMINAL_PROMPT"]))
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    assert app.Api().clone_repo(URL)["success"]
+    (tmp_path / "r").mkdir()
+    assert app.Api().update_repo("r")["success"]
+    assert [quiet for _, quiet in calls] == ["0", "0"]
+    assert calls[1][0] == ["git", "pull", "--ff-only"]
