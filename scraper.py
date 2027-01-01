@@ -267,7 +267,7 @@ def _categorize_repo(name: str, desc: str, lang: str, topics: list, searched_cat
 
 def _score_label(score: int, source: str) -> str:
     if source in ("GitHub Trending", "GitHub"):
-        if score >= 1_000_000: return f"⭐ {score/1_000_000:.1f}M"
+        if score >= 999_950:   return f"⭐ {score/1_000_000:.1f}M"
         if score >= 1000:      return f"⭐ {score/1000:.1f}k"
         return f"⭐ {score}"
     if source == "HackerNews":
@@ -566,8 +566,8 @@ def build_data(raw: list) -> dict:
         })
 
     return {
-        "last_updated":          datetime.now().isoformat(),
-        "next_update":           (datetime.now() + timedelta(days=7)).isoformat(),
+        "last_updated":          datetime.now().astimezone().isoformat(),
+        "next_update":           (datetime.now() + timedelta(days=7)).astimezone().isoformat(),
         "total_tools":           sum(len(c["tools"]) for c in categories),
         "suggestion_of_the_day": suggestion,
         "categories":            categories,

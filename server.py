@@ -119,7 +119,8 @@ def _needs_update() -> bool:
         last = data.get("last_updated")
         if not last:
             return True
-        age = (datetime.now() - datetime.fromisoformat(last)).days
+        # Lists saved before 2027 have no time zone; astimezone() reads them as local.
+        age = (datetime.now().astimezone() - datetime.fromisoformat(last).astimezone()).days
         return age >= 7
     except Exception:
         return True

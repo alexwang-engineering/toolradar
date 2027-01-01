@@ -103,3 +103,11 @@ def test_damaged_files_read_as_empty_ones(ask, tmp_path):
     (tmp_path / "history.json").write_text("[]")
     assert json.loads(ask("/api/tools")[1])["categories"] == []
     assert json.loads(ask("/api/history")[1]) == {"weeks": []}
+
+
+def test_the_age_is_right_with_and_without_a_time_zone(tmp_path, monkeypatch):
+    for days, old in ((6, False), (8, True)):
+        when = datetime.now() - timedelta(days=days)
+        for stamp in (when.isoformat(), when.astimezone().isoformat()):
+            _write(tmp_path, monkeypatch, json.dumps({"last_updated": stamp}))
+            assert server._needs_update() is old, stamp

@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 set -e
 
-DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-cd "$DIR"
+cd "$(dirname "${BASH_SOURCE[0]}")"
 
-# Install dependencies if needed
-if ! python3 -c "import requests, bs4, webview" 2>/dev/null; then
-  echo "📦 Installing dependencies..."
-  pip3 install -r requirements.txt -q --break-system-packages
+# The dependencies go into .venv, so the Python of the Mac stays as it is.
+if ! .venv/bin/python -c "import requests, bs4, webview" 2>/dev/null; then
+  echo "📦 Installing dependencies into .venv..."
+  python3 -m venv .venv
+  .venv/bin/python -m pip install -q -r requirements.txt
 fi
 
-python3 app.py
+exec .venv/bin/python app.py
