@@ -24,7 +24,7 @@ import scraper
 PORT      = 8742
 HOST      = "127.0.0.1"
 BASE_DIR  = Path(__file__).parent
-DATA_FILE = BASE_DIR / "data" / "tools.json"
+DATA_FILE = scraper.DATA_FILE
 WEB_DIR   = BASE_DIR / "web"
 
 _lock  = threading.Lock()

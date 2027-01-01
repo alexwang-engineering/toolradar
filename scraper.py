@@ -17,7 +17,9 @@ from pathlib import Path
 import requests
 from bs4 import BeautifulSoup
 
-DATA_DIR  = Path(__file__).parent / "data"
+from paths import data_dir
+
+DATA_DIR  = data_dir()
 DATA_FILE = DATA_DIR / "tools.json"
 
 HEADERS = {
