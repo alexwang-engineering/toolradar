@@ -232,7 +232,13 @@ async function loadData() {
 
 // Tools of the shown week, with rank change and previous score computed
 // against the week before it.
+let lastShown = {};
 function shown() {
+  // Asked for several times per redraw; the answer only depends on these two.
+  if (lastShown.steps !== S.steps || lastShown.step !== S.step) lastShown = { steps: S.steps, step: S.step, answer: compareWithBefore() };
+  return lastShown.answer;
+}
+function compareWithBefore() {
   const cur = S.steps[S.step];
   const prev = S.steps[S.step - 1];
   const earlier = S.steps.slice(0, Math.max(0, S.step - 1));
@@ -436,12 +442,13 @@ function renderRadar() {
   const layer = $("radarDots");
   const visible = list.filter((t) => !S.cat || t.cat === S.cat);
   const keep = new Set();
+  const drawn = new Map([...layer.children].map((g) => [g.dataset.key, g]));
   const pos = new Map();
   visible.forEach((t) => {
     const [x, y] = place(t, t.score, cats);
     pos.set(t.key, [x, y]);
     keep.add(t.key);
-    let g = layer.querySelector(`g[data-key="${CSS.escape(t.key)}"]`);
+    let g = drawn.get(t.key);
     if (!g) {
       g = document.createElementNS("http://www.w3.org/2000/svg", "g");
       g.setAttribute("class", "pt enter");

@@ -315,6 +315,19 @@ await check('without JavaScript the page says what is missing', async () => {
   await context.close()
 })
 
+await check('the list is worked out once per collection, not on every key press', async () => {
+  await open('', async page => {
+    const same = await page.evaluate(() => {
+      const before = shown()
+      S.query = 'tool'; render()
+      const typed = shown() === before
+      setStep(0)
+      return [typed, shown() === before]
+    })
+    assert.deepEqual(same, [true, false])
+  })
+})
+
 // --- end of checks ---
 await browser.close()
 server.close()
