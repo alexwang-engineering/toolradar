@@ -46,6 +46,19 @@ def _start_server():
     main()
 
 
+def _is_clone_of(path: str, owner: str, repo: str) -> bool:
+    """Whether the folder holds this repository and not another one of the same name."""
+    import subprocess
+    if not (Path(path) / ".git").exists():
+        return False
+    try:
+        r = subprocess.run(["git", "-C", path, "remote", "get-url", "origin"], capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    origin = r.stdout.strip().removesuffix(".git").replace(":", "/").lower()
+    return origin.endswith(f"github.com/{owner}/{repo}".lower())
+
+
 def _is_subscribed(answer: str) -> bool:
     import json
     try:
@@ -104,12 +117,13 @@ class Api:
     # ── Repo state (all checks in parallel) ───────────────────────────────────
 
     def check_repo_state(self, url: str) -> dict:
-        import os, threading
+        import threading
         owner, repo = self._parse_gh(url)
         if not owner:
             return {"error": "Not a GitHub URL"}
 
         cloned_path = str(tool_path(repo))
+        cloned = _is_clone_of(cloned_path, owner, repo)
         results = {}
 
         def _star():
@@ -132,8 +146,8 @@ class Api:
         return {
             "starred":      star_code == 0,
             "watching":     watch_code == 0 and _is_subscribed(watch_out),
-            "cloned":       os.path.exists(cloned_path),
-            "cloned_path":  cloned_path if os.path.exists(cloned_path) else None,
+            "cloned":       cloned,
+            "cloned_path":  cloned_path if cloned else None,
             "gh_available": star_code not in (-2, GH_SIGNED_OUT),
         }
 
@@ -174,6 +188,8 @@ class Api:
         if not owner: return {"success": False, "error": "Not a GitHub repo URL"}
         dest = str(tool_path(repo))
         if os.path.exists(dest):
+            if not _is_clone_of(dest, owner, repo):
+                return {"success": False, "error": f"~/tools/{repo} already holds something else"}
             return {"success": True, "already": True, "path": dest}
         os.makedirs(os.path.dirname(dest), exist_ok=True)
         try:
