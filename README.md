@@ -23,12 +23,12 @@ no server behind it, so the on-demand Refresh button is only in the desktop app.
 To hear about new tools without opening the page, add
 **https://alexwang-engineering.github.io/toolradar/feed.xml** to a feed reader.
 `feed.py` writes it from the saved history when the page is published: one
-entry per collection, listing the tools that were not in the one before.
+entry per collection, listing the tools that were in none of the earlier ones.
 
 ## A tour
 
 Real screenshots of the [web version](https://alexwang-engineering.github.io/toolradar/)
-with the collection of 11 December 2026 (170 tools). The list changes every
+with the collection of 1 January 2027 (240 tools). The list changes every
 Monday and Thursday, so the page you open will show different tools.
 
 ### The radar
@@ -36,38 +36,42 @@ Monday and Thursday, so the page you open will show different tools.
 Each dot is a tool. Its sector is its category and its distance from the centre
 is its stars or points on a log scale. A ring marks a tool that climbed since
 the previous collection, and a short line shows where it was before. On the
-right: a pick of the day, the tools that climbed most, and the tools that are
-new since the previous collection.
+right: a pick of the day, the tools that climbed most, those that gained the
+most stars, and the new ones. After a longer break, new means since your last visit.
 
-![The radar with eight category sectors, 170 tools as coloured dots, and on the right the pick of the day and the list of tools climbing since 21 July](docs/screenshots/radar.jpg)
+![The radar with eight category sectors, 240 tools as coloured dots, and on the right the pick of the day and the list of tools climbing since 24 December](docs/screenshots/radar.jpg)
 
 Hovering a row lights its dot, and hovering a dot lights its row:
 
-![Hovering greensock/GSAP in the list lights its dot on the radar with a label "greensock/GSAP 32.1k stars"](docs/screenshots/hover.jpg)
+![Hovering OpenHands/OpenHands in the list lights its dot on the radar with a label "OpenHands/OpenHands 96.8k stars"](docs/screenshots/hover.jpg)
 
 ### One category at a time
 
 Choosing a sector opens it into a wide fan with names on the largest tools, and
-the list on the right becomes that category, ranked:
+the list on the right becomes that category. It can be ordered by stars, climb,
+gain or name, and downloaded as CSV:
 
-![The AI & Productivity sector opened as a fan, names on the biggest tools, and the category's 30 tools ranked on the right](docs/screenshots/category.jpg)
+![The Data & Analytics sector opened as a fan, names on the biggest tools, and the category's 30 tools ranked on the right](docs/screenshots/category.jpg)
 
-Language chips filter the radar and the list together:
+Language chips filter the radar and the list together, inside a category too.
+The search box takes several words:
 
-![Python selected: 29 matches across every category, with the other dots faded on the radar](docs/screenshots/language.jpg)
+![Python selected: 53 matches across every category, with the other dots faded on the radar](docs/screenshots/language.jpg)
 
 ### A tool
 
-<img src="docs/screenshots/tool-panel.jpg" width="340" align="right" alt="The tool panel for greensock/GSAP: stars 32.1k, language JavaScript, rank 5 in its category, up 25 places since the previous collection, a small chart of stars, buttons to compare and copy a link, install commands and Open on GitHub">
+<img src="docs/screenshots/tool-panel.jpg" width="340" align="right" alt="The tool panel for stablyai/orca: 228.7k stars, 18.9k more than before, language TypeScript, rank 5 in its category, a small chart of stars, buttons to compare, save and copy a link, install commands and Open on GitHub">
 
 Opening a tool shows its stars, language, rank in its category and how far it
 moved since the previous collection, with its stars over the saved collections.
-Up to three tools can be compared side by side. The clone command and guessed
+Previous and Next go through the list.
+Saved tools stay in this browser. Up to three tools can be compared side by side. The clone command and guessed
 install commands can be copied; the desktop app adds "On this Mac" buttons
 (clone, star, watch, open in GitHub Desktop).
 
 The address keeps the current view (category, language, search, week,
-comparison, open tool), so a link opens exactly what you were looking at.
+comparison, open tool), so a link opens exactly what you were looking at, and
+the browser's Back button closes a tool or a category.
 
 <br clear="right">
 
@@ -75,7 +79,8 @@ comparison, open tool), so a link opens exactly what you were looking at.
 
 <img src="docs/screenshots/phone.jpg" width="300" alt="ToolRadar on a phone: the title, the week slider and a smaller radar with short sector names">
 
-The layout stacks into one column, and the sector names shorten to fit.
+The layout stacks into one column, and the sector names shorten to fit. In an open category a tap beside a dot opens the
+nearest tool.
 
 
 ## Highlights
@@ -111,8 +116,9 @@ The layout stacks into one column, and the sector names shorten to fit.
   - tools that are new since the previous collection get their own list in the overview, and a "new" label in every list;
   - the address keeps the current view (category, language, search, week, comparison, open tool), so a link opens the same view.
 - `feed.py` — writes `feed.xml`, an Atom feed with one entry per weekly collection listing its new tools (hosted page only).
+- `paths.py` — where the data is kept: `data/` when run from the source, `~/Library/Application Support/ToolRadar` in the packaged app.
 - `history.py` — keeps one snapshot per ISO week (the last 12) in `data/history.json`, used by the trails and the week slider. The desktop app updates it after each successful collection; the web workflow updates it after each fresh weekly collection.
-- `data/tools.json` — the scraped + ranked output; auto-refreshes if older than 7 days.
+- `data/tools.json` — the scraped + ranked output. Collecting takes about four minutes, because GitHub allows 30 searches a minute. Auto-refreshes if older than 7 days.
 
 Results are grouped into categories (Dev Tools & Libraries, AI & Productivity, Learning Resources, Design & Media, DevOps & Infrastructure, Data & Analytics, Security & Privacy, Mobile & Desktop Apps), ranked by total engagement within each category.
 
@@ -139,6 +145,7 @@ python -m pip install -r requirements-dev.txt
 python -m compileall -q app.py safety.py scraper.py server.py make_icon.py tools
 python -m json.tool data/tools.json > /dev/null
 python -m pytest -q
+(cd tools/a11y && npm ci && node behaviour.mjs)   # the page in Chromium, with a made-up list
 ```
 
 GitHub Actions runs these offline checks on every push and pull request. The
