@@ -263,6 +263,14 @@ await check('the next tool of the list opens without closing the panel', async (
   })
 })
 
+await check('the title names what is open', async () => {
+  await open('#cat=ai', async page => {
+    assert.equal(await page.title(), 'AI & Productivity · ToolRadar')
+    await page.click('#panel .list button')
+    assert.equal(await page.title(), 'ai/tool-0 · ToolRadar')
+  })
+})
+
 // --- end of checks ---
 await browser.close()
 server.close()

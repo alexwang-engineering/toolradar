@@ -907,6 +907,8 @@ async function loadGhState(url, repo) {
 let applyingHash = false;
 let ownBack = false;   // a step back that the page itself asked for
 function writeHash() {
+  const what = S.openKey ? findTool(S.openKey)?.name : S.cat ? catName(S.cat) : S.query;
+  document.title = what ? `${what} · ToolRadar` : "ToolRadar";
   if (!S.steps.length || applyingHash || ownBack) return;
   const p = new URLSearchParams();
   if (S.cat) p.set("cat", S.cat);
