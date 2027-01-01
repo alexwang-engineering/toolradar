@@ -10,7 +10,6 @@ Serves the web UI from web/ and exposes:
 import http.server
 import json
 import os
-import socketserver
 import threading
 import time
 import webbrowser
@@ -61,11 +60,26 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def do_GET(self):
         path = urlparse(self.path).path
+        if not self._is_ours(path):
+            self._send_json(403, b'{"error": "only the ToolRadar page may ask"}')
+            return
         if   path == "/api/tools":   self._tools()
         elif path == "/api/history": self._history()
         elif path == "/api/refresh": self._refresh()
         elif path == "/api/status":  self._status()
         else:                        super().do_GET()
+
+    def _is_ours(self, path: str) -> bool:
+        """Whether the request comes from the page itself.
+
+        Any website open in a browser can send requests to this port. One with a
+        name that points at 127.0.0.1 is known by its Host, one that starts a
+        collection from elsewhere by Sec-Fetch-Site.
+        """
+        host = self.headers.get("Host", "").rsplit(":", 1)[0]
+        if host not in (HOST, "localhost"):
+            return False
+        return not path.startswith("/api/") or self.headers.get("Sec-Fetch-Site", "none") in ("none", "same-origin")
 
     # ── API handlers ──────────────────────────────────────────────────────────
 
@@ -141,8 +155,7 @@ def main():
             webbrowser.open(f"http://{HOST}:{PORT}")
         threading.Thread(target=_open, daemon=True).start()
 
-    socketserver.TCPServer.allow_reuse_address = True
-    with socketserver.TCPServer((HOST, PORT), Handler) as httpd:
+    with http.server.ThreadingHTTPServer((HOST, PORT), Handler) as httpd:
         print(f"\n🚀 Running at http://{HOST}:{PORT}")
         print("   Press Ctrl+C to stop\n")
         try:

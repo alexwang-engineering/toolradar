@@ -1,7 +1,10 @@
+import http.client
 import json
 import threading
 import time
 from datetime import datetime, timedelta
+
+import pytest
 
 import server
 
@@ -63,3 +66,33 @@ def test_only_one_collection_runs_and_its_error_is_kept(tmp_path, monkeypatch):
     go.set()
     _wait()
     assert server._state["last_error"] == "no network"
+
+
+@pytest.fixture
+def ask(tmp_path, monkeypatch):
+    """Sends a request to a running server and returns the status and the body."""
+    _write(tmp_path, monkeypatch, '{"total_tools": 3}')
+    monkeypatch.setattr(server, "collect_in_background", lambda: True)
+    httpd = server.http.server.ThreadingHTTPServer((server.HOST, 0), server.Handler)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+
+    def send(path, **headers):
+        c = http.client.HTTPConnection(server.HOST, httpd.server_port, timeout=5)
+        c.request("GET", path, headers={k.replace("_", "-"): v for k, v in headers.items()})
+        r = c.getresponse()
+        return r.status, r.read()
+
+    yield send
+    httpd.shutdown()
+    httpd.server_close()
+
+
+def test_the_page_and_its_requests_are_answered(ask):
+    assert ask("/")[0] == 200
+    assert ask("/api/tools", Sec_Fetch_Site="same-origin") == (200, b'{"total_tools": 3}')
+    assert ask("/api/refresh")[0] == 202
+
+
+def test_other_websites_cannot_use_the_server(ask):
+    assert ask("/api/refresh", Sec_Fetch_Site="cross-site")[0] == 403
+    assert ask("/api/tools", Host="evil.example:8742")[0] == 403
