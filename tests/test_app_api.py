@@ -79,3 +79,8 @@ def _state(monkeypatch, tmp_path, star, watch):
     ('{"subscribed":false}', False), ("", False)])
 def test_watching_is_read_from_any_json_spacing(monkeypatch, tmp_path, answer, watching):
     assert _state(monkeypatch, tmp_path, (0, "", ""), (0, answer, ""))["watching"] is watching
+
+
+@pytest.mark.parametrize("code, available", [(0, True), (1, True), (4, False), (-2, False)])
+def test_star_and_watch_need_a_signed_in_gh(monkeypatch, tmp_path, code, available):
+    assert _state(monkeypatch, tmp_path, (code, "", ""), (code, "", ""))["gh_available"] is available

@@ -21,6 +21,7 @@ from safety import (
 )
 
 PORT     = 8742
+GH_SIGNED_OUT = 4  # exit code of gh when nobody is signed in
 BASE_DIR = Path(__file__).parent
 
 
@@ -133,7 +134,7 @@ class Api:
             "watching":     watch_code == 0 and _is_subscribed(watch_out),
             "cloned":       os.path.exists(cloned_path),
             "cloned_path":  cloned_path if os.path.exists(cloned_path) else None,
-            "gh_available": star_code != -2,
+            "gh_available": star_code not in (-2, GH_SIGNED_OUT),
         }
 
     # ── Star / unstar ─────────────────────────────────────────────────────────
