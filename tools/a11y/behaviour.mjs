@@ -73,6 +73,16 @@ await check('numbers go from thousands to millions', async () => {
   })
 })
 
+await check('dates are the same day everywhere', async () => {
+  for (const timezoneId of ['America/Los_Angeles', 'Asia/Shanghai']) {
+    await open('#week=2026-W51', async page => {
+      assert.match(await text(page, '#meta'), /collected on 17 December 2026/)
+      assert.match(await text(page, '#weekLabel'), /17 Dec 2026/)
+    }, { timezoneId })
+  }
+  await open('', async page => assert.match(await text(page, '#meta'), /31 December 2026 \(yesterday\)/))
+})
+
 // --- end of checks ---
 await browser.close()
 server.close()

@@ -61,7 +61,11 @@ const fmtNum = (n) =>
 const unit = (t) => (t.hn ? "points" : "stars");
 const isWebUrl = (u) => typeof u === "string" && /^https?:\/\//.test(u);
 const fmtDate = (d, opts = { day: "numeric", month: "short", year: "numeric" }) =>
-  new Date(d).toLocaleDateString("en-GB", opts);
+  localDate(d).toLocaleDateString("en-GB", opts);
+// A date without a time means that day here, not midnight in London.
+const localDate = (d) => new Date(/^\d{4}-\d\d-\d\d$/.test(d) ? `${d}T12:00` : d);
+// Whole days between two dates on the calendar.
+const daysBetween = (a, b) => Math.round((new Date(b).setHours(12, 0, 0, 0) - new Date(a).setHours(12, 0, 0, 0)) / 86400000);
 
 let toastTimer;
 function toast(msg, ms = 3000) {
@@ -313,14 +317,14 @@ function renderMeta() {
   const el = $("meta");
   const st = S.steps[S.step];
   const total = st.tools.size;
-  const when = new Date(st.date);
+  const when = localDate(st.date);
   const date = fmtDate(when, { day: "numeric", month: "long", year: "numeric" });
   if (!st.live) {
     el.classList.remove("stale");
     el.innerHTML = `${total} developer tools, as collected on ${esc(date)}. <button class="link" id="toLatest" type="button">Back to the latest list</button>`;
     return;
   }
-  const days = Math.floor((Date.now() - when) / 86400000);
+  const days = daysBetween(when, Date.now());
   const ago = days <= 0 ? "today" : days === 1 ? "yesterday" : `${days} days ago`;
   el.classList.toggle("stale", days >= 8);
   el.innerHTML = `${total} developer tools, collected on ${esc(date)} (${ago}).`

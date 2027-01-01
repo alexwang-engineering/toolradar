@@ -566,8 +566,8 @@ def build_data(raw: list) -> dict:
         })
 
     return {
-        "last_updated":          datetime.now().isoformat(),
-        "next_update":           (datetime.now() + timedelta(days=7)).isoformat(),
+        "last_updated":          datetime.now().astimezone().isoformat(),
+        "next_update":           (datetime.now() + timedelta(days=7)).astimezone().isoformat(),
         "total_tools":           sum(len(c["tools"]) for c in categories),
         "suggestion_of_the_day": suggestion,
         "categories":            categories,
