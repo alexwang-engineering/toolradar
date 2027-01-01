@@ -129,6 +129,18 @@ await check('every match can be reached', async () => {
   })
 })
 
+await check('a search looks for every word, names first', async () => {
+  await open('', async page => {
+    await page.fill('#search', 'tool-3 rust')
+    assert.match(await text(page, '#panel'), /0 matches/)
+    await page.fill('#search', 'python productivity')
+    assert.equal((await names(page)).length, 4)
+    await page.fill('#search', '10')
+    assert.ok((await names(page)).every(n => n.includes('10')))
+    assert.equal(await page.textContent('#announce'), '3 matches')
+  })
+})
+
 // --- end of checks ---
 await browser.close()
 server.close()

@@ -235,9 +235,11 @@ function shown() {
 function matches(t) {
   if (S.lang && t.lang !== S.lang) return false;
   if (!S.query) return true;
-  const q = S.query.toLowerCase();
-  return [t.name, t.desc, ...(t.tags || [])].some((s) => (s || "").toLowerCase().includes(q));
+  const all = [t.name, t.desc, catName(t.cat), ...(t.tags || [])].join("\n").toLowerCase();
+  return words().every((w) => all.includes(w));
 }
+const words = () => S.query.toLowerCase().split(/\s+/).filter(Boolean);
+const inName = (t) => words().every((w) => t.name.toLowerCase().includes(w));
 const filtering = () => !!(S.query || S.lang);
 
 // ── Geometry ──────────────────────────────────────────────────
@@ -513,8 +515,9 @@ function renderPanel() {
   const { list, prev } = shown();
   const since = prev ? `since ${fmtDate(prev.date, { day: "numeric", month: "long" })}` : "since the last collection";
   if (filtering()) {
-    const hits = list.filter((t) => (!S.cat || t.cat === S.cat) && matches(t)).sort((a, b) => b.score - a.score);
+    const hits = list.filter((t) => (!S.cat || t.cat === S.cat) && matches(t)).sort((a, b) => inName(b) - inName(a) || b.score - a.score);
     const what = [S.query && `“${esc(S.query)}”`, S.lang && esc(S.lang)].filter(Boolean).join(" in ");
+    announce(`${hits.length} ${hits.length === 1 ? "match" : "matches"}`);
     p.innerHTML = `<h2>${hits.length} ${hits.length === 1 ? "match" : "matches"}</h2>
       <p class="sub">for ${what}, ${S.cat ? `in ${esc(catName(S.cat))}` : "across every category"}</p>`
       + (hits.length ? `<ul class="list">${(S.showAll ? hits : hits.slice(0, 20)).map(row).join("")}</ul>`
@@ -954,6 +957,7 @@ $("meta").addEventListener("click", (e) => { if (e.target.id === "toLatest") set
 $("search").addEventListener("input", (e) => {
   S.query = e.target.value.trim();
   if (S.query) S.cat = null;
+  S.showAll = false;
   render();
 });
 $("weekRange").addEventListener("input", (e) => { stopPlay(); setStep(Number(e.target.value)); });
