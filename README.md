@@ -122,8 +122,8 @@ Results are grouped into categories (Dev Tools & Libraries, AI & Productivity, L
 ./run.sh
 ```
 
-This installs Python dependencies (`requests`, `bs4`, `webview`) if missing,
-then launches `app.py`. The server listens only on `127.0.0.1:8742`, so it is
+The first run installs the Python dependencies (`requests`, `bs4`, `webview`)
+into `.venv`; then it launches `app.py`. The server listens only on `127.0.0.1:8742`, so it is
 not exposed to other machines on the network.
 
 ## Build a standalone app
