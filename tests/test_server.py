@@ -96,3 +96,10 @@ def test_the_page_and_its_requests_are_answered(ask):
 def test_other_websites_cannot_use_the_server(ask):
     assert ask("/api/refresh", Sec_Fetch_Site="cross-site")[0] == 403
     assert ask("/api/tools", Host="evil.example:8742")[0] == 403
+
+
+def test_damaged_files_read_as_empty_ones(ask, tmp_path):
+    (tmp_path / "tools.json").write_text('{"half a li')
+    (tmp_path / "history.json").write_text("[]")
+    assert json.loads(ask("/api/tools")[1])["categories"] == []
+    assert json.loads(ask("/api/history")[1]) == {"weeks": []}

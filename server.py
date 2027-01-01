@@ -84,19 +84,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     # ── API handlers ──────────────────────────────────────────────────────────
 
     def _tools(self):
-        if DATA_FILE.exists():
-            body = DATA_FILE.read_bytes()
-        else:
-            body = json.dumps({
-                "last_updated": None, "total_tools": 0,
-                "categories": [], "suggestion_of_the_day": None,
-            }).encode()
-        self._send_json(200, body)
+        empty = {"last_updated": None, "total_tools": 0, "categories": [], "suggestion_of_the_day": None}
+        self._send_json(200, json.dumps(history.read_json(DATA_FILE) or empty).encode())
 
     def _history(self):
-        hist = DATA_FILE.parent / "history.json"
-        body = hist.read_bytes() if hist.exists() else b'{"weeks":[]}'
-        self._send_json(200, body)
+        self._send_json(200, json.dumps(history.load(DATA_FILE.parent / "history.json")).encode())
 
     def _refresh(self):
         started = collect_in_background()
@@ -137,10 +129,9 @@ def main():
     print("⚡ ToolRadar")
     print("━" * 40)
 
-    if DATA_FILE.exists():
-        data = json.loads(DATA_FILE.read_text())
-        last = data.get("last_updated", "")[:10]
-        print(f"✅ {data.get('total_tools', 0)} tools loaded  (last updated: {last})")
+    data = history.read_json(DATA_FILE)
+    if data.get("last_updated"):
+        print(f"✅ {data.get('total_tools', 0)} tools loaded  (last updated: {data['last_updated'][:10]})")
     else:
         print("📡 No cached data yet — will fetch in the background...")
 

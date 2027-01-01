@@ -9,22 +9,15 @@ compare with, so it gets no entry. Descriptions come from tools.json when the
 tool is still in the current list.
 """
 
-import json
 import sys
 from datetime import date
 from html import escape as html_escape
 from pathlib import Path
 from xml.sax.saxutils import escape
 
+from history import read_json
+
 MAX_TOOLS = 25
-
-
-def _load(path: Path) -> dict:
-    try:
-        data = json.loads(path.read_text())
-        return data if isinstance(data, dict) else {}
-    except (OSError, ValueError):
-        return {}
 
 
 def new_tools(weeks: list[dict]) -> list[tuple[dict, list[tuple[str, list]]]]:
@@ -92,7 +85,7 @@ def main(argv: list[str]) -> int:
     if len(argv) != 4:
         print(__doc__.strip().splitlines()[2], file=sys.stderr)
         return 2
-    sys.stdout.write(build(_load(Path(argv[1])), _load(Path(argv[2])), argv[3]))
+    sys.stdout.write(build(read_json(Path(argv[1])), read_json(Path(argv[2])), argv[3]))
     return 0
 
 

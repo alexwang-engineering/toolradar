@@ -33,14 +33,18 @@ def snapshot(data: dict) -> dict | None:
     return {"week": f"{year}-W{week:02d}", "date": when.date().isoformat(), "tools": tools}
 
 
-def load(path: Path) -> dict:
+def read_json(path: Path) -> dict:
+    """The object in a file, or an empty one when the file is missing or damaged."""
     try:
         data = json.loads(path.read_text())
-        if isinstance(data, dict) and isinstance(data.get("weeks"), list):
-            return data
+        return data if isinstance(data, dict) else {}
     except (OSError, ValueError):
-        pass
-    return {"weeks": []}
+        return {}
+
+
+def load(path: Path) -> dict:
+    data = read_json(path)
+    return data if isinstance(data.get("weeks"), list) else {"weeks": []}
 
 
 def update(tools_path: Path, history_path: Path) -> dict:
