@@ -1,0 +1,73 @@
+// Opens the hosted page with a small made-up list in Chromium and uses it.
+//
+//   node tools/a11y/behaviour.mjs
+import assert from 'node:assert/strict'
+import { answers, base, browser, server } from './serve.mjs'
+
+// Three categories of twelve tools over three weeks. Tool 0 has the most stars.
+// In the last week ai/tool-5 climbed from rank 9, and ai/tool-11 is new.
+const CATS = [['ai', 'AI & Productivity'], ['dev', 'Dev Tools & Libraries'], ['learn', 'Learning Resources']]
+const LANGS = ['Python', 'Go', 'Rust']
+const url = (cat, i) => `https://github.com/${cat}/tool-${i}`
+function tools(cat, week) {
+  const list = Array.from({ length: 12 }, (_, i) => ({
+    id: `gh_${cat}_${i}`, name: `${cat}/tool-${i}`, description: `Description ${i} of a ${cat} thing`, url: url(cat, i),
+    source: 'GitHub', score: (12 - i) * 1000 + week * 10, tags: [LANGS[i % 3]],
+  }))
+  if (cat === 'ai' && week < 2) { list[5].score = 3500; list.splice(11, 1) }
+  if (cat === 'learn') Object.assign(list[11], { id: 'hn_4242', name: 'A guide shown on HN', url: 'https://guide.example/', source: 'HackerNews', score: 321, tags: [] })
+  return list.sort((a, b) => b.score - a.score).map((t, i) => ({ ...t, rank: i + 1 }))
+}
+const WEEKS = [['2026-W51', '2026-12-17'], ['2026-W52', '2026-12-24'], ['2026-W53', '2026-12-31']]
+const NOW = '2027-01-01T12:00:00Z'
+function use() {
+  const categories = CATS.map(([id, name], i) => ({ id, name, rank: i + 1, tools: tools(id, 2) }))
+  answers.set('/tools.json', { last_updated: '2026-12-31T13:00:00+00:00', total_tools: 36, suggestion_of_the_day: categories[0].tools[0], categories })
+  answers.set('/history.json', { weeks: WEEKS.map(([week, date], w) => ({ week, date, tools: Object.fromEntries(CATS.flatMap(([id]) =>
+    tools(id, w).map(t => [t.url, [t.name, t.score, t.rank, id, t.tags[0] ?? null, t.source === 'HackerNews' ? 'points' : 'stars']]))) })) })
+}
+
+let failures = 0
+async function check(name, run) {
+  use()
+  try {
+    await run()
+    console.log(`✓ ${name}`)
+  } catch (error) {
+    failures++
+    console.log(`✗ ${name}\n    ${error.message}`)
+  }
+}
+
+// The page as on GitHub Pages, on 1 January 2027, closed again after use.
+async function open(hash, act, options = {}) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce', timezoneId: 'UTC', ...options })
+  await context.route(u => u.protocol !== 'blob:' && !u.href.startsWith(base), route => route.abort())
+  const page = await context.newPage()
+  const errors = []
+  page.on('pageerror', e => errors.push(e.message))
+  await page.clock.setFixedTime(new Date(NOW))
+  page.setDefaultTimeout(8000)
+  try {
+    await page.goto(`${base}?hosted${hash}`, { waitUntil: 'networkidle' })
+    await act(page, context)
+    assert.deepEqual(errors, [])
+  } finally {
+    await context.close()
+  }
+}
+const phone = { viewport: { width: 320, height: 640 }, hasTouch: true }
+const text = (page, selector) => page.locator(selector).innerText()
+const names = page => page.$$eval('#panel .list b', all => all.map(b => b.textContent))
+
+await check('the page shows the list and fits a 320 px phone', async () => {
+  await open('', async page => {
+    assert.equal(await page.locator('#radarDots .pt').count(), 36)
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320)
+  }, phone)
+})
+
+// --- end of checks ---
+await browser.close()
+server.close()
+process.exit(failures ? 1 : 0)

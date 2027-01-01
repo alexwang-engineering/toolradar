@@ -37,3 +37,5 @@ jobs:
           npm ci --prefix tools/a11y
           (cd tools/a11y && npx playwright install --with-deps chromium)
           node tools/a11y/check.mjs
+      - name: Use the web page with a made-up list
+        run: node tools/a11y/behaviour.mjs
