@@ -271,6 +271,18 @@ await check('the title names what is open', async () => {
   })
 })
 
+await check('the list on screen can be downloaded, and no cell runs as a formula', async () => {
+  answers.get('/tools.json').categories[0].tools[0].description = '=HYPERLINK("https://evil.example")'
+  await open('#cat=ai', async page => {
+    const [download] = await Promise.all([page.waitForEvent('download'), page.click('#csv')])
+    assert.equal(download.suggestedFilename(), 'toolradar-2026-W53-ai.csv')
+    const { readFile } = await import('node:fs/promises')
+    const lines = (await readFile(await download.path(), 'utf8')).split('\r\n')
+    assert.equal(lines.length, 13)
+    assert.ok(lines[1].endsWith(`"'=HYPERLINK(""https://evil.example"")"`), lines[1])
+  })
+})
+
 // --- end of checks ---
 await browser.close()
 server.close()

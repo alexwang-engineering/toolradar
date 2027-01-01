@@ -564,7 +564,7 @@ function renderPanel() {
           + (hits.length > 20 ? `<button class="more" type="button" id="more">${S.showAll ? "Show the first 20" : `Show all ${hits.length}`}</button>` : "")
                      : `<p class="sub">Try a shorter word, or another language.</p>`)
       + (gone.length ? `<h2 class="side__sub">Saved, not on this list</h2><ul class="list">${gone.map(([key, name]) =>
-        `<li><a class="gone" ${isWebUrl(key) ? `href="${esc(key)}" target="_blank" rel="noopener noreferrer"` : ""}>${esc(name)}</a></li>`).join("")}</ul>` : "");
+        `<li><a class="gone" ${isWebUrl(key) ? `href="${esc(key)}" target="_blank" rel="noopener noreferrer"` : ""}>${esc(name)}</a></li>`).join("")}</ul>` : "") + (hits.length ? DOWNLOAD : "");
     return;
   }
   if (S.cat) {
@@ -574,7 +574,7 @@ function renderPanel() {
       <p class="sub">${tools.length} tools. Changes are ${since}.</p>
       <label class="sort">Order <select id="sort">${Object.entries(SORTS).map(([k, [label]]) => `<option value="${k}"${k === S.sort ? " selected" : ""}>${label}</option>`).join("")}</select></label>
       <ul class="list">${shownList.map((t, i) => row(t, i)).join("")}</ul>`
-      + (tools.length > 10 ? `<button class="more" type="button" id="more">${S.showAll ? "Show the first 10" : `Show all ${tools.length}`}</button>` : "");
+      + (tools.length > 10 ? `<button class="more" type="button" id="more">${S.showAll ? "Show the first 10" : `Show all ${tools.length}`}</button>` : "") + DOWNLOAD;
     return;
   }
   const st = S.steps[S.step];
@@ -607,6 +607,30 @@ function renderTray() {
   }).join("");
   $("compareBtn").disabled = S.compare.length < 2;
   $("compareBtn").textContent = S.compare.length < 2 ? "Add one more to compare" : `Compare ${S.compare.length}`;
+}
+
+// ── Download ──────────────────────────────────────────────────
+const DOWNLOAD = `<button class="more" type="button" id="csv">Download this list (CSV)</button>`;
+
+// Names and descriptions come from strangers: a cell that starts like a formula
+// gets a quote mark in front, so a spreadsheet shows it instead of running it.
+const csvCell = (v) => {
+  const s = String(v ?? "");
+  return `"${(typeof v === "string" && /^[=+\-@\t\r]/.test(s) ? "'" + s : s).replace(/"/g, '""')}"`;
+};
+function listAsCsv() {
+  const tools = shown().list.filter((t) => (!S.cat || t.cat === S.cat) && matches(t)).sort((a, b) => b.score - a.score);
+  const rows = tools.map((t) => [t.name, catName(t.cat), t.rank, t.score, unit(t), t.gained, t.lang, t.url, t.desc]);
+  return [["Name", "Category", "Rank", "Score", "Unit", "Gained", "Language", "Address", "Description"], ...rows]
+    .map((r) => r.map(csvCell).join(",")).join("\r\n");
+}
+function downloadCsv() {
+  if (window.pywebview) { copyCmd(listAsCsv(), "List copied; paste it into a spreadsheet"); return; }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob(["\ufeff", listAsCsv()], { type: "text/csv" }));
+  a.download = `toolradar-${S.steps[S.step].key}${S.cat ? "-" + S.cat : ""}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
 
 // ── Linked highlight (list ↔ radar) ───────────────────────────
@@ -1018,6 +1042,7 @@ $("panel").addEventListener("click", (e) => {
     $(id)?.focus();   // the list was redrawn; keep keyboard focus on the toggle
     return;
   }
+  if (e.target.id === "csv") { downloadCsv(); return; }
   const b = e.target.closest("button[data-key]");
   if (b) openDrawer(b.dataset.key);
 });
