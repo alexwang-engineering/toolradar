@@ -214,3 +214,11 @@ body.hosted .stage__meta { min-height: 4.35em; min-height: 3lh; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 .sort { display: inline-flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 13px; color: var(--mute); }
 .sort select { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--ring); border-radius: 8px; padding: 5px 8px; }
+@media (max-width: 599px) {
+  .radar .name { font-size: 26px; stroke-width: 6px; }
+  .radar .scale { font-size: 24px; }
+  .radar .fan-title { font-size: 40px; }
+  .weeks { flex-wrap: nowrap; width: 100%; gap: 8px; }
+  .weeks input[type=range] { flex: 1; width: auto; min-width: 0; }
+  .weeks output { white-space: nowrap; }
+}

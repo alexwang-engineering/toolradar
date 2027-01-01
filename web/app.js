@@ -249,6 +249,8 @@ const words = () => S.query.toLowerCase().split(/\s+/).filter(Boolean);
 const inName = (t) => words().every((w) => t.name.toLowerCase().includes(w));
 const filtering = () => !!(S.query || S.lang);
 
+const narrowView = () => window.innerWidth < 600;
+
 // ── Geometry ──────────────────────────────────────────────────
 // SVG units, viewBox 800 × 720. Overview: a full circle. Zoomed: one category
 // opened into a wide fan so its dots spread out and can carry names.
@@ -387,7 +389,6 @@ function renderRadar() {
   } else {
     const v = VIEW.full;
     [0.25, 0.5, 0.75, 1].forEach((k) => { grid += `<circle class="grid" cx="${v.cx}" cy="${v.cy}" r="${v.r * k}"/>`; });
-    const narrow = window.innerWidth < 600;
     cats.forEach((id) => {
       const [a0, a1] = sectorOf(id, cats);
       const [x0, y0] = [v.cx + v.r * Math.cos(a0), v.cy + v.r * Math.sin(a0)];
@@ -397,7 +398,7 @@ function renderRadar() {
       const am = (a0 + a1) / 2;
       const [lx, ly] = [v.cx + (v.r + 26) * Math.cos(am), v.cy + (v.r + 26) * Math.sin(am)];
       const anchor = Math.cos(am) > 0.2 ? "start" : Math.cos(am) < -0.2 ? "end" : "middle";
-      const name = narrow ? catName(id).split(" & ")[0] : catName(id);
+      const name = narrowView() ? catName(id).split(" & ")[0] : catName(id);
       labels += `<text class="lbl" data-cat="${esc(id)}" x="${lx}" y="${ly}" text-anchor="${anchor}" dominant-baseline="middle"><title>${esc(catName(id))}</title>${esc(name)}</text>`;
     });
   }
@@ -467,10 +468,11 @@ function renderRadar() {
     order.forEach((t) => {
       const [x, y] = pos.get(t.key);
       const label = t.name.split("/").pop();
-      const w = label.length * 8 + 4;
+      const size = narrowView() ? 26 : 15;   // drawn at less than half size on a phone
+      const w = label.length * size * 0.54 + 4;
       const left = x > VIEW.fan.cx;
       const x0 = left ? x - 10 - w : x + 10;
-      const box = [x0, y - 10, x0 + w, y + 8];
+      const box = [x0, y - size * 0.7, x0 + w, y + size * 0.5];
       if (boxes.some((b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) return;
       boxes.push(box);
       names += `<text class="name" x="${(left ? x - 10 : x + 10).toFixed(1)}" y="${(y + 4).toFixed(1)}" text-anchor="${left ? "end" : "start"}">${esc(label)}</text>`;

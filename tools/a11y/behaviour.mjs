@@ -204,6 +204,14 @@ await check('one tool with few stars does not squeeze the others together', asyn
   })
 })
 
+await check('names on the radar can be read on a phone', async () => {
+  await open('#cat=ai', async page => {
+    const heights = await page.$$eval('#radarNames text', all => all.map(t => t.getBoundingClientRect().height))
+    assert.ok(heights.length > 2 && Math.min(...heights) > 9, heights.join())
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320)
+  }, phone)
+})
+
 // --- end of checks ---
 await browser.close()
 server.close()
