@@ -79,6 +79,7 @@ const S = {
   focus: null,         // keyboard-focused tool key
   saved: loadSaved(),  // {key: name} of the tools you saved in this browser
   savedOnly: false,
+  hnOnly: false,       // only tools shown on Hacker News
   openKey: null,       // tool shown in the drawer
   showAll: false,
   sort: "rank",        // order of a category's list, a key of SORTS
@@ -289,6 +290,7 @@ function compareWithBefore() {
 
 function matches(t) {
   if (S.lang && t.lang !== S.lang) return false;
+  if (S.hnOnly && !t.hn) return false;
   if (S.savedOnly && !S.saved[t.key]) return false;
   if (!S.query) return true;
   const all = [t.name, t.desc, catName(t.cat), ...(t.tags || [])].join("\n").toLowerCase();
@@ -296,7 +298,7 @@ function matches(t) {
 }
 const words = () => S.query.toLowerCase().split(/\s+/).filter(Boolean);
 const inName = (t) => words().every((w) => t.name.toLowerCase().includes(w));
-const filtering = () => !!(S.query || S.lang || S.savedOnly);
+const filtering = () => !!(S.query || S.lang || S.savedOnly || S.hnOnly);
 
 const narrowView = () => window.innerWidth < 600;
 
@@ -550,6 +552,10 @@ function renderLangs() {
   list.forEach((t) => { if (t.lang && (!S.cat || t.cat === S.cat)) counts.set(t.lang, (counts.get(t.lang) || 0) + 1); });
   const top = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8);
   if (S.lang && !top.some(([l]) => l === S.lang)) top.push([S.lang, counts.get(S.lang) || 0]);
+  const posts = list.filter((t) => t.hn && (!S.cat || t.cat === S.cat)).length;
+  $("hnBtn").classList.toggle("hidden", !posts && !S.hnOnly);
+  $("hnBtn").innerHTML = `Hacker News <span>${posts}</span>`;
+  $("hnBtn").setAttribute("aria-pressed", String(S.hnOnly));
   $("langs").innerHTML = !top.length ? "" : `<span class="langs__label">Language</span>` + top.map(([l, n]) =>
     `<button type="button" class="chip" data-lang="${esc(l)}" aria-pressed="${S.lang === l}">${esc(l)} <span>${n}</span></button>`
   ).join("");
@@ -586,7 +592,7 @@ function renderPanel() {
   if (filtering()) {
     const hits = list.filter((t) => (!S.cat || t.cat === S.cat) && matches(t)).sort((a, b) => inName(b) - inName(a) || b.score - a.score);
     const gone = S.savedOnly ? Object.entries(S.saved).filter(([key]) => !list.some((t) => t.key === key)) : [];
-    const what = [S.savedOnly && "your saved tools", S.query && `“${esc(S.query)}”`, S.lang && esc(S.lang)].filter(Boolean).join(" in ");
+    const what = [S.savedOnly && "your saved tools", S.hnOnly && "Hacker News", S.query && `“${esc(S.query)}”`, S.lang && esc(S.lang)].filter(Boolean).join(" in ");
     announce(`${hits.length} ${hits.length === 1 ? "match" : "matches"}`);
     p.innerHTML = `<h2>${hits.length} ${hits.length === 1 ? "match" : "matches"}</h2>
       <p class="sub">for ${what}, ${S.cat ? `in ${esc(catName(S.cat))}` : "across every category"}</p>`
@@ -969,6 +975,7 @@ function writeHash() {
   if (S.cat) p.set("cat", S.cat);
   if (S.lang) p.set("lang", S.lang);
   if (S.query) p.set("q", S.query);
+  if (S.hnOnly) p.set("from", "hn");
   if (S.step !== S.steps.length - 1) p.set("week", S.steps[S.step].key);
   if (!S.trails) p.set("trails", "off");
   if (S.cat && S.sort !== "rank") p.set("sort", S.sort);
@@ -996,6 +1003,7 @@ function readHash() {
   S.cat = ids.has(p.get("cat")) ? p.get("cat") : null;
   S.lang = p.get("lang") || null;
   S.query = p.get("q") || "";
+  S.hnOnly = p.get("from") === "hn";
   $("search").value = S.query;
   S.trails = p.get("trails") !== "off";
   S.sort = Object.hasOwn(SORTS, p.get("sort") ?? "") ? p.get("sort") : "rank";
@@ -1123,6 +1131,7 @@ $("savedBtn").addEventListener("click", () => {
   S.showAll = false;
   render();
 });
+$("hnBtn").addEventListener("click", () => { S.hnOnly = !S.hnOnly; S.showAll = false; render(); });
 $("trailBtn").addEventListener("click", () => { S.trails = !S.trails; render(); });
 
 function stopPlay() {

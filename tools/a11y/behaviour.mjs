@@ -341,6 +341,15 @@ await check('after a longer break the overview counts from your last visit', asy
   })
 })
 
+await check('tools from Hacker News can be seen on their own', async () => {
+  await open('', async page => {
+    await page.click('#hnBtn')
+    assert.deepEqual(await names(page), ['A guide shown on HN'])
+    await page.reload({ waitUntil: 'networkidle' })
+    assert.deepEqual(await names(page), ['A guide shown on HN'])
+  })
+})
+
 // --- end of checks ---
 await browser.close()
 server.close()
