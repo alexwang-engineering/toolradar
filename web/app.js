@@ -516,6 +516,14 @@ function row(t, i, number = fmtNum(t.score)) {
   </button></li>`;
 }
 
+// One of the three best tools of each category, another one every day. The list
+// itself only changes twice a week, so the day is counted here.
+function pickOfTheDay(list) {
+  const best = list.filter((t) => t.rank <= 3).sort((a, b) => hash01(a.key) - hash01(b.key));
+  const d = new Date();
+  return best[Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000) % best.length];
+}
+
 const SORTS = {
   rank: ["Most stars or points", (a, b) => a.rank - b.rank],
   climb: ["Climbed the most", (a, b) => (b.rc ?? -99) - (a.rc ?? -99) || a.rank - b.rank],
@@ -549,15 +557,15 @@ function renderPanel() {
     return;
   }
   const st = S.steps[S.step];
-  const s = st.live ? S.data.suggestion_of_the_day : null;
+  const s = st.live ? pickOfTheDay(list) : null;
   const climbers = list.filter((t) => t.rc > 0).sort((a, b) => b.rc - a.rc || b.score - a.score).slice(0, 8);
   const gaining = list.filter((t) => t.gained > 0).sort((a, b) => b.gained - a.gained).slice(0, 5);
   const fresh = list.filter((t) => t.was === "absent").sort((a, b) => b.score - a.score);
   p.innerHTML = (s ? `<div class="pick">
       <small>Pick of the day</small>
       <b>${esc(s.name)}</b>
-      <p>${esc(s.description || "")}</p>
-      <div class="row">${isWebUrl(s.url) ? `<a class="btn" href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">Open</a>` : ""}<span class="sub">${esc(s.category || "")}${s.score ? `, ${fmtNum(s.score)} ${s.source === "HackerNews" ? "points" : "stars"}` : ""}</span></div>
+      <p>${esc(s.desc)}</p>
+      <div class="row"><button class="btn" type="button" data-key="${esc(s.key)}">See this tool</button><span class="sub">${esc(catName(s.cat))}, ${fmtNum(s.score)} ${unit(s)}</span></div>
     </div>` : "")
     + `<h2 class="side__sub">Climbing ${since}</h2>`
     + (climbers.length ? `<ul class="list">${climbers.map((t, i) => row(t, i)).join("")}</ul>`

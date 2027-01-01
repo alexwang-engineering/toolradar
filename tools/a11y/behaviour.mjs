@@ -174,6 +174,20 @@ await check('a category can be put in another order, and the address keeps it', 
   })
 })
 
+await check('the pick of the day changes every day and opens its tool', async () => {
+  const picks = new Set()
+  await open('', async page => {
+    for (const day of ['01', '02', '03']) {
+      await page.clock.setFixedTime(new Date(`2027-01-${day}T12:00:00Z`))
+      await page.reload({ waitUntil: 'networkidle' })
+      picks.add(await text(page, '.pick b'))
+    }
+    await page.click('.pick button')
+    assert.ok(picks.has(await text(page, '#dTitle')))
+  })
+  assert.equal(picks.size, 3)
+})
+
 // --- end of checks ---
 await browser.close()
 server.close()
