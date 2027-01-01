@@ -517,7 +517,8 @@ function renderPanel() {
     const what = [S.query && `“${esc(S.query)}”`, S.lang && esc(S.lang)].filter(Boolean).join(" in ");
     p.innerHTML = `<h2>${hits.length} ${hits.length === 1 ? "match" : "matches"}</h2>
       <p class="sub">for ${what}, ${S.cat ? `in ${esc(catName(S.cat))}` : "across every category"}</p>`
-      + (hits.length ? `<ul class="list">${hits.slice(0, 40).map(row).join("")}</ul>`
+      + (hits.length ? `<ul class="list">${(S.showAll ? hits : hits.slice(0, 20)).map(row).join("")}</ul>`
+          + (hits.length > 20 ? `<button class="more" type="button" id="more">${S.showAll ? "Show the first 20" : `Show all ${hits.length}`}</button>` : "")
                      : `<p class="sub">Try a shorter word, or another language.</p>`);
     return;
   }

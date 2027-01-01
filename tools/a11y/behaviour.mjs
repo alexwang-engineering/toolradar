@@ -121,6 +121,14 @@ await check('a language can be chosen inside a category', async () => {
   })
 })
 
+await check('every match can be reached', async () => {
+  await open('#q=thing', async page => {
+    assert.equal((await names(page)).length, 20)
+    await page.click('#more')
+    assert.equal((await names(page)).length, 36)
+  })
+})
+
 // --- end of checks ---
 await browser.close()
 server.close()
