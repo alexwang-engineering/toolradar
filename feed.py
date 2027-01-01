@@ -47,8 +47,8 @@ def build(history: dict, tools: dict, page: str) -> str:
         count = len(fresh)
         title = f"{count} new tool{'' if count == 1 else 's'} in the collection of {_nice_date(when)}"
         items = []
-        for url, (name, score, _rank, cat, lang) in fresh[:MAX_TOOLS]:
-            unit = "points" if "news.ycombinator.com" in url else "stars"
+        for url, (name, score, _rank, cat, lang, *unit) in fresh[:MAX_TOOLS]:
+            unit = unit[0] if unit else "stars" if url.startswith("https://github.com/") else "points"
             bits = [cats.get(cat, cat or ""), lang or "", f"{score:,} {unit}" if score else ""]
             meta = ", ".join(b for b in bits if b)
             desc = descs.get(url, "")

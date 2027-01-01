@@ -60,3 +60,12 @@ def test_long_lists_are_cut_with_a_count():
     html = root.find(f"{ATOM}entry/{ATOM}content").text
     assert html.count("<li>") == feed.MAX_TOOLS
     assert "And 5 more on the radar." in html
+
+
+def test_hacker_news_tools_count_points_wherever_they_link():
+    week = {"week": "2026-W53", "date": "2026-12-31", "tools": {
+        "https://thing.example": ["Old thing", 90, 1, "ai", None],
+        "https://github.com/o/shown": ["Shown", 80, 2, "ai", None, "points"],
+        "https://github.com/o/repo": ["Repo", 70, 3, "ai", None, "stars"]}}
+    out = feed.build({"weeks": [{"week": "2026-W52", "date": "2026-12-24", "tools": {}}, week]}, {}, "https://x.example")
+    assert "90 points" in out and "80 points" in out and "70 stars" in out

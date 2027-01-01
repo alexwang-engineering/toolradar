@@ -161,10 +161,10 @@ function stepFromData(data) {
 
 function stepFromSnapshot(w) {
   const tools = new Map();
-  for (const [key, [name, score, rank, cat, lang]] of Object.entries(w.tools || {})) {
+  for (const [key, [name, score, rank, cat, lang, unit]] of Object.entries(w.tools || {})) {
     tools.set(key, {
       key, name, score: score || 0, rank, cat, lang,
-      hn: !/^https?:\/\/github\.com\//.test(key), url: key, desc: "", tags: lang ? [lang] : [],
+      hn: unit ? unit === "points" : !/^https?:\/\/github\.com\//.test(key), url: key, desc: "", tags: lang ? [lang] : [],
     });
   }
   return { key: w.week, date: w.date, tools, live: false };
