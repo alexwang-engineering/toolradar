@@ -67,6 +67,12 @@ await check('the page shows the list and fits a 320 px phone', async () => {
   }, phone)
 })
 
+await check('numbers go from thousands to millions', async () => {
+  await open('', async page => {
+    assert.deepEqual(await page.evaluate(() => [999, 1000, 999949, 999950].map(fmtNum)), ['999', '1.0k', '999.9k', '1.0M'])
+  })
+})
+
 // --- end of checks ---
 await browser.close()
 server.close()

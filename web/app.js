@@ -57,7 +57,7 @@ const esc = (s) => String(s ?? "")
   .replace(/&/g, "&amp;").replace(/</g, "&lt;")
   .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const fmtNum = (n) =>
-  n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1000 ? (n / 1000).toFixed(1) + "k" : String(n ?? "–");
+  n >= 999950 ? (n / 1e6).toFixed(1) + "M" : n >= 1000 ? (n / 1000).toFixed(1) + "k" : String(n ?? "–");
 const unit = (t) => (t.hn ? "points" : "stars");
 const isWebUrl = (u) => typeof u === "string" && /^https?:\/\//.test(u);
 const fmtDate = (d, opts = { day: "numeric", month: "short", year: "numeric" }) =>

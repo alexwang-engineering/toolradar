@@ -267,7 +267,7 @@ def _categorize_repo(name: str, desc: str, lang: str, topics: list, searched_cat
 
 def _score_label(score: int, source: str) -> str:
     if source in ("GitHub Trending", "GitHub"):
-        if score >= 1_000_000: return f"⭐ {score/1_000_000:.1f}M"
+        if score >= 999_950:   return f"⭐ {score/1_000_000:.1f}M"
         if score >= 1000:      return f"⭐ {score/1000:.1f}k"
         return f"⭐ {score}"
     if source == "HackerNews":

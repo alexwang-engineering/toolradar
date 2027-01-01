@@ -193,3 +193,7 @@ def test_a_trending_repo_takes_its_category_from_its_topics():
     data = scraper.build_data(raw)
     assert [(c["id"], c["tool_count"]) for c in data["categories"]] == [("data", 11)]
     assert data["categories"][0]["tools"][0]["source"] == "GitHub Trending"
+
+
+def test_score_label_goes_from_thousands_to_millions():
+    assert [scraper._score_label(n, "GitHub") for n in (999, 1000, 999_949, 999_950)] == ["⭐ 999", "⭐ 1.0k", "⭐ 999.9k", "⭐ 1.0M"]
