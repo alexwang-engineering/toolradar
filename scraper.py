@@ -31,6 +31,10 @@ HEADERS = {
 MIN_GH_TOPIC_STARS = 200   # GitHub Topics results below this are filtered out
 MIN_HN_POINTS      = 40    # HN stories below this are ignored
 MAX_PER_CAT        = 30    # hard cap on tools shown per category
+# GitHub allows 30 searches a minute. Without the pause only the first 30 topics
+# were collected, so Data & Analytics (last in the list) was missing altogether.
+SEARCH_PAUSE       = 2.1   # seconds between searches
+SEARCH_WINDOW      = 61    # seconds to wait once the limit is hit
 MIN_CAT_TOOLS      = 10    # categories with fewer tools are hidden
 
 # ── Categories ────────────────────────────────────────────────────────────────
@@ -396,19 +400,27 @@ def fetch_github_topics() -> list:
         print("    [!] gh CLI not found — skipping")
         return []
 
-    topics = _TOPIC_CATEGORIES
+    def search(topic):
+        return subprocess.run(
+            [gh, "api",
+             f"search/repositories"
+             f"?q=topic:{topic}+pushed:>2024-01-01+stars:>{MIN_GH_TOPIC_STARS}"
+             f"&sort=stars&order=desc&per_page=12"],
+            capture_output=True, text=True, timeout=15,
+        )
 
-    for topic, cat in topics:
+    for topic, cat in _TOPIC_CATEGORIES:
         try:
-            r = subprocess.run(
-                [gh, "api",
-                 f"search/repositories"
-                 f"?q=topic:{topic}+pushed:>2024-01-01+stars:>{MIN_GH_TOPIC_STARS}"
-                 f"&sort=stars&order=desc&per_page=12"],
-                capture_output=True, text=True, timeout=15,
-            )
+            r = search(topic)
+            if r.returncode != 0 and "rate limit" in r.stderr.lower():
+                time.sleep(SEARCH_WINDOW)
+                r = search(topic)
             if r.returncode != 0:
-                time.sleep(0.5)
+                reason = (r.stderr.strip().splitlines() or ["no reason given"])[0]
+                print(f"    [!] Topics ({topic}): {reason}")
+                if r.returncode == 4:  # gh is not signed in; every topic would fail
+                    break
+                time.sleep(SEARCH_PAUSE)
                 continue
             for repo in json.loads(r.stdout).get("items", []):
                 rid = str(repo.get("id", ""))
@@ -432,7 +444,7 @@ def fetch_github_topics() -> list:
                 })
         except Exception as e:
             print(f"    [!] Topics ({topic}): {e}")
-        time.sleep(0.2)
+        time.sleep(SEARCH_PAUSE)
 
     print(f"     {len(tools)} repos")
     return tools

@@ -72,7 +72,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             try:
                 r = subprocess.run(
                     [sys.executable, str(BASE_DIR / "scraper.py")],
-                    capture_output=True, text=True, timeout=240,
+                    capture_output=True, text=True, timeout=600,
                 )
                 if r.returncode != 0:
                     _state["last_error"] = r.stderr[:300]

@@ -858,7 +858,7 @@ async function refresh() {
   if (HOSTED) { toast("This page collects a new list every Monday and Thursday"); return; }
   const btns = [$("refreshBtn"), $("emptyFetchBtn")];
   btns.forEach((b) => { b.disabled = true; b.classList.add("loading"); });
-  toast("Collecting… about a minute", 60000);
+  toast("Collecting… about four minutes", 600000);
   const done = async (msg) => {
     clearInterval(pollTimer);
     btns.forEach((b) => { b.disabled = false; b.classList.remove("loading"); });
@@ -874,7 +874,7 @@ async function refresh() {
         const st = await fetch("/api/status").then((r) => r.json());
         if (!st.running) await done(st.last_error ? "Collection failed; showing the last list" : "New list collected");
       } catch (_) {}
-      if (tries > 48) await done("Timed out; showing the last list");
+      if (tries > 125) await done("Timed out; showing the last list");
     }, 5000);
   } catch (e) {
     await done("Could not start: " + e.message);

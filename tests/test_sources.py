@@ -1,0 +1,46 @@
+"""The three sources, with the network and the gh command replaced by fakes."""
+import json
+import subprocess
+
+import pytest
+
+import scraper
+
+
+@pytest.fixture
+def naps(monkeypatch):
+    """Seconds slept, without sleeping."""
+    slept = []
+    monkeypatch.setattr(scraper.time, "sleep", slept.append)
+    return slept
+
+
+def _gh(monkeypatch, answers):
+    """gh answers each call with the next (exit code, stdout, stderr)."""
+    left = iter(answers)
+    monkeypatch.setattr(scraper, "_gh_bin", lambda: "gh")
+    monkeypatch.setattr(scraper.subprocess, "run",
+                        lambda cmd, **kw: subprocess.CompletedProcess(cmd, *next(left)))
+
+
+def _repo(n):
+    return json.dumps({"items": [{"id": n, "full_name": f"o/r{n}", "html_url": f"https://github.com/o/r{n}",
+                                  "stargazers_count": 500}]})
+
+
+def test_topics_wait_and_ask_again_when_the_search_limit_is_hit(monkeypatch, naps):
+    monkeypatch.setattr(scraper, "_TOPIC_CATEGORIES", [("sql", "Data & Analytics"), ("ios", "Mobile & Desktop Apps")])
+    _gh(monkeypatch, [(1, "", "gh: API rate limit exceeded (HTTP 403)"), (0, _repo(1), ""), (0, _repo(2), "")])
+    assert [t["name"] for t in scraper.fetch_github_topics()] == ["o/r1", "o/r2"]
+    assert scraper.SEARCH_WINDOW in naps
+
+
+def test_topics_stay_under_thirty_searches_a_minute(monkeypatch, naps):
+    _gh(monkeypatch, [(0, _repo(n), "") for n, _ in enumerate(scraper._TOPIC_CATEGORIES)])
+    assert len(scraper.fetch_github_topics()) == len(scraper._TOPIC_CATEGORIES)
+    assert min(naps) * 30 >= 60
+
+
+def test_topics_stop_at_once_when_gh_is_not_signed_in(monkeypatch, naps):
+    _gh(monkeypatch, [(4, "", "To get started with GitHub CLI, please run:  gh auth login")])
+    assert scraper.fetch_github_topics() == []
