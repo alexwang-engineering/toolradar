@@ -212,6 +212,19 @@ await check('names on the radar can be read on a phone', async () => {
   }, phone)
 })
 
+await check('tools can be saved and found again, even when they left the list', async () => {
+  await open(`#tool=${encodeURIComponent(url('ai', 3))}`, async page => {
+    await page.click('#saveBtn')
+    await page.click('#drawerClose')
+    await page.evaluate(() => localStorage.setItem('toolradar-saved', JSON.stringify({ ...JSON.parse(localStorage.getItem('toolradar-saved')), 'https://github.com/x/old': 'x/old' })))
+    await page.reload({ waitUntil: 'networkidle' })
+    assert.equal(await text(page, '#savedBtn'), 'Saved 2')
+    await page.click('#savedBtn')
+    assert.deepEqual(await names(page), ['ai/tool-3'])
+    assert.equal(await page.getAttribute('.gone', 'href'), 'https://github.com/x/old')
+  })
+})
+
 // --- end of checks ---
 await browser.close()
 server.close()

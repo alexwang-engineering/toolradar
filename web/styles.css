@@ -222,3 +222,5 @@ body.hosted .stage__meta { min-height: 4.35em; min-height: 3lh; }
   .weeks input[type=range] { flex: 1; width: auto; min-width: 0; }
   .weeks output { white-space: nowrap; }
 }
+.gone { display: block; padding: 10px 0; color: var(--ink); overflow-wrap: anywhere; }
+#saveBtn[aria-pressed="true"] { border-color: var(--warn); color: var(--warn); }

@@ -30,6 +30,23 @@ const CATS = {
 const catName = (id) => CATS[id]?.name || id;
 const catCol = (id) => CATS[id]?.col || "#9fb4ba";
 
+// ── Saved tools ───────────────────────────────────────────────
+function loadSaved() {
+  try {
+    const saved = JSON.parse(localStorage.getItem("toolradar-saved"));
+    return Object.fromEntries(Object.entries(saved || {}).filter(([, name]) => typeof name === "string"));
+  } catch (_) { return {}; }
+}
+function toggleSaved(tool) {
+  const next = { ...S.saved };
+  if (next[tool.key]) delete next[tool.key]; else next[tool.key] = tool.name;
+  S.saved = next;
+  if (!Object.keys(next).length) S.savedOnly = false;
+  try { localStorage.setItem("toolradar-saved", JSON.stringify(next)); } catch (_) { toast("This browser does not keep saved tools"); }
+  render();
+  return !!next[tool.key];
+}
+
 // ── State ─────────────────────────────────────────────────────
 const S = {
   data: null,          // tools.json as loaded
@@ -41,6 +58,8 @@ const S = {
   trails: true,
   compare: [],         // tool keys, at most 3
   focus: null,         // keyboard-focused tool key
+  saved: loadSaved(),  // {key: name} of the tools you saved in this browser
+  savedOnly: false,
   openKey: null,       // tool shown in the drawer
   showAll: false,
   sort: "rank",        // order of a category's list, a key of SORTS
@@ -241,13 +260,14 @@ function shown() {
 
 function matches(t) {
   if (S.lang && t.lang !== S.lang) return false;
+  if (S.savedOnly && !S.saved[t.key]) return false;
   if (!S.query) return true;
   const all = [t.name, t.desc, catName(t.cat), ...(t.tags || [])].join("\n").toLowerCase();
   return words().every((w) => all.includes(w));
 }
 const words = () => S.query.toLowerCase().split(/\s+/).filter(Boolean);
 const inName = (t) => words().every((w) => t.name.toLowerCase().includes(w));
-const filtering = () => !!(S.query || S.lang);
+const filtering = () => !!(S.query || S.lang || S.savedOnly);
 
 const narrowView = () => window.innerWidth < 600;
 
@@ -355,6 +375,10 @@ function renderControls() {
   range.setAttribute("aria-valuetext", $("weekLabel").textContent);
   $("trailBtn").setAttribute("aria-pressed", String(S.trails));
   $("backBtn").classList.toggle("hidden", !S.cat);
+  const saved = Object.keys(S.saved).length;
+  $("savedBtn").classList.toggle("hidden", !saved);
+  $("savedBtn").textContent = `Saved ${saved}`;
+  $("savedBtn").setAttribute("aria-pressed", String(S.savedOnly));
 }
 
 function renderRadar() {
@@ -531,13 +555,16 @@ function renderPanel() {
   const since = prev ? `since ${fmtDate(prev.date, { day: "numeric", month: "long" })}` : "since the last collection";
   if (filtering()) {
     const hits = list.filter((t) => (!S.cat || t.cat === S.cat) && matches(t)).sort((a, b) => inName(b) - inName(a) || b.score - a.score);
-    const what = [S.query && `“${esc(S.query)}”`, S.lang && esc(S.lang)].filter(Boolean).join(" in ");
+    const gone = S.savedOnly ? Object.entries(S.saved).filter(([key]) => !list.some((t) => t.key === key)) : [];
+    const what = [S.savedOnly && "your saved tools", S.query && `“${esc(S.query)}”`, S.lang && esc(S.lang)].filter(Boolean).join(" in ");
     announce(`${hits.length} ${hits.length === 1 ? "match" : "matches"}`);
     p.innerHTML = `<h2>${hits.length} ${hits.length === 1 ? "match" : "matches"}</h2>
       <p class="sub">for ${what}, ${S.cat ? `in ${esc(catName(S.cat))}` : "across every category"}</p>`
       + (hits.length ? `<ul class="list">${(S.showAll ? hits : hits.slice(0, 20)).map((t, i) => row(t, i)).join("")}</ul>`
           + (hits.length > 20 ? `<button class="more" type="button" id="more">${S.showAll ? "Show the first 20" : `Show all ${hits.length}`}</button>` : "")
-                     : `<p class="sub">Try a shorter word, or another language.</p>`);
+                     : `<p class="sub">Try a shorter word, or another language.</p>`)
+      + (gone.length ? `<h2 class="side__sub">Saved, not on this list</h2><ul class="list">${gone.map(([key, name]) =>
+        `<li><a class="gone" ${isWebUrl(key) ? `href="${esc(key)}" target="_blank" rel="noopener noreferrer"` : ""}>${esc(name)}</a></li>`).join("")}</ul>` : "");
     return;
   }
   if (S.cat) {
@@ -719,6 +746,7 @@ function openDrawer(key) {
     ${spark ? `<div class="d-sec"><h3>${tool.hn ? "Points" : "Stars"} over the last ${S.steps.length} collections</h3>${spark}</div>` : ""}
     <div class="acts">
       <button class="btn btn--ghost" id="cmpToggle" type="button" aria-pressed="${picked}">${picked ? "Remove from comparison" : "Add to comparison"}</button>
+      <button class="btn btn--ghost" id="saveBtn" type="button" aria-pressed="${!!S.saved[key]}">${S.saved[key] ? "Saved" : "Save"}</button>
       <button class="btn btn--ghost" id="shareBtn" type="button">Copy link to this tool</button>
     </div>
 ${gh ? `<div class="d-sec"><h3>Get the code</h3>${cmd(`git clone --depth=1 https://github.com/${gh[1]}/${repo}.git`)}</div>` : ""}
@@ -747,6 +775,11 @@ ${gh ? `<div class="d-sec"><h3>Get the code</h3>${cmd(`git clone --depth=1 https
     if (!toggleCompare(key)) return;
     const on = S.compare.includes(key);
     e.currentTarget.textContent = on ? "Remove from comparison" : "Add to comparison";
+    e.currentTarget.setAttribute("aria-pressed", String(on));
+  });
+  $("saveBtn").addEventListener("click", (e) => {
+    const on = toggleSaved(tool);
+    e.currentTarget.textContent = on ? "Saved" : "Save";
     e.currentTarget.setAttribute("aria-pressed", String(on));
   });
   $("shareBtn").addEventListener("click", () => copyCmd(location.href, "Link copied"));
@@ -993,6 +1026,12 @@ $("search").addEventListener("input", (e) => {
   render();
 });
 $("weekRange").addEventListener("input", (e) => { stopPlay(); setStep(Number(e.target.value)); });
+$("savedBtn").addEventListener("click", () => {
+  S.savedOnly = !S.savedOnly;
+  if (S.savedOnly) S.cat = null;
+  S.showAll = false;
+  render();
+});
 $("trailBtn").addEventListener("click", () => { S.trails = !S.trails; render(); });
 
 function stopPlay() {
