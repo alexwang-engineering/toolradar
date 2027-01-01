@@ -328,6 +328,19 @@ await check('the list is worked out once per collection, not on every key press'
   })
 })
 
+await check('after a longer break the overview counts from your last visit', async () => {
+  for (const week of answers.get('/history.json').weeks) if (week.week !== '2026-W53') delete week.tools[url('dev', 4)]
+  answers.get('/history.json').weeks[1].tools[url('dev', 4)] = ['dev/tool-4', 8000, 5, 'dev', 'Go', 'stars']
+  await open('', async page => {
+    assert.match(await text(page, '#panel'), /\n1 new since 24 December/)
+    await page.evaluate(() => localStorage.setItem('toolradar-seen', '2026-W51'))
+    await page.reload({ waitUntil: 'networkidle' })
+    assert.match(await text(page, '#panel'), /\n2 new since your last visit \(17 December\)/)
+    await page.reload({ waitUntil: 'networkidle' })
+    assert.match(await text(page, '#panel'), /\n1 new since 24 December/)
+  })
+})
+
 // --- end of checks ---
 await browser.close()
 server.close()

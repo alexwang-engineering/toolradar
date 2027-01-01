@@ -30,6 +30,25 @@ const CATS = {
 const catName = (id) => CATS[id]?.name || id;
 const catCol = (id) => CATS[id]?.col || "#9fb4ba";
 
+// ── Last visit ────────────────────────────────────────────────
+// The collection that was newest when you were last here. Only of use when more
+// than one has come out since; otherwise "since the last collection" says it.
+let seenKey = null;
+try {
+  seenKey = localStorage.getItem("toolradar-seen");
+} catch (_) { /* no storage: every visit is the first */ }
+function rememberVisit() {
+  try { localStorage.setItem("toolradar-seen", S.steps.at(-1).key); } catch (_) {}
+}
+function lastVisit() {
+  const i = S.steps.findIndex((st) => st.key === seenKey);
+  return i >= 0 && i < S.steps.length - 2 ? S.steps[i] : null;
+}
+function newSince(visit) {
+  const until = S.steps.slice(0, S.steps.indexOf(visit) + 1);
+  return shown().list.filter((t) => !until.some((st) => st.tools.has(t.key)));
+}
+
 // ── Saved tools ───────────────────────────────────────────────
 function loadSaved() {
   try {
@@ -228,6 +247,7 @@ async function loadData() {
 
   readHash();
   render();
+  rememberVisit();
 }
 
 // Tools of the shown week, with rank change and previous score computed
@@ -591,7 +611,8 @@ function renderPanel() {
   const s = st.live ? pickOfTheDay(list) : null;
   const climbers = list.filter((t) => t.rc > 0).sort((a, b) => b.rc - a.rc || b.score - a.score).slice(0, 8);
   const gaining = list.filter((t) => t.gained > 0).sort((a, b) => b.gained - a.gained).slice(0, 5);
-  const fresh = list.filter((t) => t.was === "absent").sort((a, b) => b.score - a.score);
+  const visit = st.live ? lastVisit() : null;
+  const fresh = (visit ? newSince(visit) : list.filter((t) => t.was === "absent")).sort((a, b) => b.score - a.score);
   p.innerHTML = (s ? `<div class="pick">
       <small>Pick of the day</small>
       <b>${esc(s.name)}</b>
@@ -603,7 +624,7 @@ function renderPanel() {
                        : `<p class="sub">${prev ? "Nothing climbed in its category." : "Movement shows from the second collection onwards."}</p>`)
     + (gaining.length ? `<h2 class="side__sub">Most gained ${since}</h2>
       <ul class="list" id="gaining">${gaining.map((t, i) => row(t, i, gain(t.gained))).join("")}</ul>` : "")
-    + (fresh.length ? `<h2 class="side__sub">${fresh.length} new ${since}</h2>
+    + (fresh.length ? `<h2 class="side__sub">${fresh.length} new ${visit ? `since your last visit (${fmtDate(visit.date, { day: "numeric", month: "long" })})` : since}</h2>
       <ul class="list">${(S.showAllNew ? fresh : fresh.slice(0, 8)).map((t, i) => row(t, i)).join("")}</ul>`
       + (fresh.length > 8 ? `<button class="more" type="button" id="moreNew">${S.showAllNew ? "Show the top 8" : `Show all ${fresh.length} new tools`}</button>` : "") : "");
 }
