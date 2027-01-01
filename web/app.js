@@ -30,6 +30,25 @@ const CATS = {
 const catName = (id) => CATS[id]?.name || id;
 const catCol = (id) => CATS[id]?.col || "#9fb4ba";
 
+// ── Last visit ────────────────────────────────────────────────
+// The collection that was newest when you were last here. Only of use when more
+// than one has come out since; otherwise "since the last collection" says it.
+let seenKey = null;
+try {
+  seenKey = localStorage.getItem("toolradar-seen");
+} catch (_) { /* no storage: every visit is the first */ }
+function rememberVisit() {
+  try { localStorage.setItem("toolradar-seen", S.steps.at(-1).key); } catch (_) {}
+}
+function lastVisit() {
+  const i = S.steps.findIndex((st) => st.key === seenKey);
+  return i >= 0 && i < S.steps.length - 2 ? S.steps[i] : null;
+}
+function newSince(visit) {
+  const until = S.steps.slice(0, S.steps.indexOf(visit) + 1);
+  return shown().list.filter((t) => !until.some((st) => st.tools.has(t.key)));
+}
+
 // ── Saved tools ───────────────────────────────────────────────
 function loadSaved() {
   try {
@@ -60,6 +79,8 @@ const S = {
   focus: null,         // keyboard-focused tool key
   saved: loadSaved(),  // {key: name} of the tools you saved in this browser
   savedOnly: false,
+  hnOnly: false,       // only tools shown on Hacker News
+  comparing: false,    // the comparison is open in the drawer
   openKey: null,       // tool shown in the drawer
   showAll: false,
   sort: "rank",        // order of a category's list, a key of SORTS
@@ -228,6 +249,7 @@ async function loadData() {
 
   readHash();
   render();
+  rememberVisit();
 }
 
 // Tools of the shown week, with rank change and previous score computed
@@ -269,6 +291,7 @@ function compareWithBefore() {
 
 function matches(t) {
   if (S.lang && t.lang !== S.lang) return false;
+  if (S.hnOnly && !t.hn) return false;
   if (S.savedOnly && !S.saved[t.key]) return false;
   if (!S.query) return true;
   const all = [t.name, t.desc, catName(t.cat), ...(t.tags || [])].join("\n").toLowerCase();
@@ -276,7 +299,7 @@ function matches(t) {
 }
 const words = () => S.query.toLowerCase().split(/\s+/).filter(Boolean);
 const inName = (t) => words().every((w) => t.name.toLowerCase().includes(w));
-const filtering = () => !!(S.query || S.lang || S.savedOnly);
+const filtering = () => !!(S.query || S.lang || S.savedOnly || S.hnOnly);
 
 const narrowView = () => window.innerWidth < 600;
 
@@ -287,7 +310,7 @@ const VIEW = {
   full: { cx: 400, cy: 360, r: 290 },
   fan: { cx: 400, cy: 650, r: 470, a0: -Math.PI * 0.86, a1: -Math.PI * 0.14 },
 };
-const INNER = 0.12;
+const INNER = 0.3;
 let SCALE = { lo: 0, span: 1 };
 
 // The newest list sets the scale, so dots do not jump when the week changes. The
@@ -530,6 +553,10 @@ function renderLangs() {
   list.forEach((t) => { if (t.lang && (!S.cat || t.cat === S.cat)) counts.set(t.lang, (counts.get(t.lang) || 0) + 1); });
   const top = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8);
   if (S.lang && !top.some(([l]) => l === S.lang)) top.push([S.lang, counts.get(S.lang) || 0]);
+  const posts = list.filter((t) => t.hn && (!S.cat || t.cat === S.cat)).length;
+  $("hnBtn").classList.toggle("hidden", !posts && !S.hnOnly);
+  $("hnBtn").innerHTML = `Hacker News <span>${posts}</span>`;
+  $("hnBtn").setAttribute("aria-pressed", String(S.hnOnly));
   $("langs").innerHTML = !top.length ? "" : `<span class="langs__label">Language</span>` + top.map(([l, n]) =>
     `<button type="button" class="chip" data-lang="${esc(l)}" aria-pressed="${S.lang === l}">${esc(l)} <span>${n}</span></button>`
   ).join("");
@@ -566,7 +593,7 @@ function renderPanel() {
   if (filtering()) {
     const hits = list.filter((t) => (!S.cat || t.cat === S.cat) && matches(t)).sort((a, b) => inName(b) - inName(a) || b.score - a.score);
     const gone = S.savedOnly ? Object.entries(S.saved).filter(([key]) => !list.some((t) => t.key === key)) : [];
-    const what = [S.savedOnly && "your saved tools", S.query && `“${esc(S.query)}”`, S.lang && esc(S.lang)].filter(Boolean).join(" in ");
+    const what = [S.savedOnly && "your saved tools", S.hnOnly && "Hacker News", S.query && `“${esc(S.query)}”`, S.lang && esc(S.lang)].filter(Boolean).join(" in ");
     announce(`${hits.length} ${hits.length === 1 ? "match" : "matches"}`);
     p.innerHTML = `<h2>${hits.length} ${hits.length === 1 ? "match" : "matches"}</h2>
       <p class="sub">for ${what}, ${S.cat ? `in ${esc(catName(S.cat))}` : "across every category"}</p>`
@@ -591,7 +618,8 @@ function renderPanel() {
   const s = st.live ? pickOfTheDay(list) : null;
   const climbers = list.filter((t) => t.rc > 0).sort((a, b) => b.rc - a.rc || b.score - a.score).slice(0, 8);
   const gaining = list.filter((t) => t.gained > 0).sort((a, b) => b.gained - a.gained).slice(0, 5);
-  const fresh = list.filter((t) => t.was === "absent").sort((a, b) => b.score - a.score);
+  const visit = st.live ? lastVisit() : null;
+  const fresh = (visit ? newSince(visit) : list.filter((t) => t.was === "absent")).sort((a, b) => b.score - a.score);
   p.innerHTML = (s ? `<div class="pick">
       <small>Pick of the day</small>
       <b>${esc(s.name)}</b>
@@ -603,7 +631,7 @@ function renderPanel() {
                        : `<p class="sub">${prev ? "Nothing climbed in its category." : "Movement shows from the second collection onwards."}</p>`)
     + (gaining.length ? `<h2 class="side__sub">Most gained ${since}</h2>
       <ul class="list" id="gaining">${gaining.map((t, i) => row(t, i, gain(t.gained))).join("")}</ul>` : "")
-    + (fresh.length ? `<h2 class="side__sub">${fresh.length} new ${since}</h2>
+    + (fresh.length ? `<h2 class="side__sub">${fresh.length} new ${visit ? `since your last visit (${fmtDate(visit.date, { day: "numeric", month: "long" })})` : since}</h2>
       <ul class="list">${(S.showAllNew ? fresh : fresh.slice(0, 8)).map((t, i) => row(t, i)).join("")}</ul>`
       + (fresh.length > 8 ? `<button class="more" type="button" id="moreNew">${S.showAllNew ? "Show the top 8" : `Show all ${fresh.length} new tools`}</button>` : "") : "");
 }
@@ -860,7 +888,11 @@ function openCompare() {
       ${rows.map(([label, f]) => `<div class="cmp__row"><span>${label}</span>${tools.map((t) => `<div>${f(t)}</div>`).join("")}</div>`).join("")}
       ${S.steps.length > 1 ? `<div class="cmp__row"><span>Over ${S.steps.length} collections</span>${tools.map((t) => `<div>${sparkline(t.key, 110, 36) || "–"}</div>`).join("")}</div>` : ""}
     </div>
+    <div class="acts cmp__acts"><button class="btn btn--ghost" id="shareCmp" type="button">Copy link to this comparison</button></div>
     <p class="note">Stars are GitHub stars and points are Hacker News points, so the two are not directly comparable.</p>`;
+  S.comparing = true;
+  writeHash();
+  $("shareCmp").addEventListener("click", () => copyCmd(location.href, "Link copied"));
   showDrawer();
 }
 
@@ -879,6 +911,7 @@ function closeDrawer() {
   for (const id of BEHIND_DRAWER) $(id)?.removeAttribute("inert");
   $("drawer").classList.add("hidden");
   S.openKey = null;
+  S.comparing = false;
   writeHash();
   lastFocus?.focus?.();
 }
@@ -948,18 +981,20 @@ function writeHash() {
   if (S.cat) p.set("cat", S.cat);
   if (S.lang) p.set("lang", S.lang);
   if (S.query) p.set("q", S.query);
+  if (S.hnOnly) p.set("from", "hn");
   if (S.step !== S.steps.length - 1) p.set("week", S.steps[S.step].key);
   if (!S.trails) p.set("trails", "off");
   if (S.cat && S.sort !== "rank") p.set("sort", S.sort);
   if (S.compare.length) p.set("compare", S.compare.join(" "));
   if (S.openKey) p.set("tool", S.openKey);
+  if (S.comparing) p.set("show", "comparison");
   const h = p.toString();
   const next = location.pathname + location.search + (h ? "#" + h : "");
   if (next === location.pathname + location.search + location.hash) return;
   // Opening a category or a tool adds a step, so the Back button closes it
   // instead of leaving the page. Closing it in the page takes that step back.
   const before = new URLSearchParams(location.hash.slice(1));
-  const added = ["tool", "cat"].find((k) => p.has(k) && !before.has(k));
+  const added = ["tool", "show", "cat"].find((k) => p.has(k) && !before.has(k));
   const step = window.history.state?.opened;
   if (step && !p.has(step)) { ownBack = true; window.history.back(); return; }
   if (added) window.history.pushState({ opened: added }, "", next);
@@ -975,12 +1010,14 @@ function readHash() {
   S.cat = ids.has(p.get("cat")) ? p.get("cat") : null;
   S.lang = p.get("lang") || null;
   S.query = p.get("q") || "";
+  S.hnOnly = p.get("from") === "hn";
   $("search").value = S.query;
   S.trails = p.get("trails") !== "off";
   S.sort = Object.hasOwn(SORTS, p.get("sort") ?? "") ? p.get("sort") : "rank";
   S.compare = (p.get("compare") || "").split(" ").filter((k) => all.has(k)).slice(0, 3);
   const tool = p.get("tool");
   if (tool && all.has(tool)) setTimeout(() => openDrawer(tool), 0);
+  else if (p.has("show") && S.compare.length > 1) setTimeout(openCompare, 0);
   else if (S.openKey) closeDrawer();
 }
 
@@ -1102,6 +1139,7 @@ $("savedBtn").addEventListener("click", () => {
   S.showAll = false;
   render();
 });
+$("hnBtn").addEventListener("click", () => { S.hnOnly = !S.hnOnly; S.showAll = false; render(); });
 $("trailBtn").addEventListener("click", () => { S.trails = !S.trails; render(); });
 
 function stopPlay() {
@@ -1158,7 +1196,8 @@ $("search").addEventListener("keydown", (e) => {
 window.addEventListener("hashchange", () => {
   if (!S.steps.length) return;
   if (ownBack) { ownBack = false; writeHash(); return; }
-  const closing = S.openKey && !new URLSearchParams(location.hash.slice(1)).has("tool");
+  const now = new URLSearchParams(location.hash.slice(1));
+  const closing = (S.openKey && !now.has("tool")) || (S.comparing && !now.has("show"));
   if (closing) { closeDrawer(); return; }
   applyingHash = true;
   readHash();

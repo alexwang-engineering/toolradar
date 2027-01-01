@@ -200,7 +200,7 @@ await check('one tool with few stars does not squeeze the others together', asyn
   answers.get('/tools.json').categories[1].tools[11].score = 1
   await open('', async page => {
     const [lowest, middle, top] = await page.evaluate(() => [1, 4000, 12020].map(radial))
-    assert.ok(lowest === 0.12 && middle > 0.4 && middle < 0.8 && top > 0.99, [lowest, middle, top].join())
+    assert.ok(lowest === 0.3 && middle > 0.4 && middle < 0.85 && top > 0.99, [lowest, middle, top].join())
   })
 })
 
@@ -325,6 +325,58 @@ await check('the list is worked out once per collection, not on every key press'
       return [typed, shown() === before]
     })
     assert.deepEqual(same, [true, false])
+  })
+})
+
+await check('after a longer break the overview counts from your last visit', async () => {
+  for (const week of answers.get('/history.json').weeks) if (week.week !== '2026-W53') delete week.tools[url('dev', 4)]
+  answers.get('/history.json').weeks[1].tools[url('dev', 4)] = ['dev/tool-4', 8000, 5, 'dev', 'Go', 'stars']
+  await open('', async page => {
+    assert.match(await text(page, '#panel'), /\n1 new since 24 December/)
+    await page.evaluate(() => localStorage.setItem('toolradar-seen', '2026-W51'))
+    await page.reload({ waitUntil: 'networkidle' })
+    assert.match(await text(page, '#panel'), /\n2 new since your last visit \(17 December\)/)
+    await page.reload({ waitUntil: 'networkidle' })
+    assert.match(await text(page, '#panel'), /\n1 new since 24 December/)
+  })
+})
+
+await check('tools from Hacker News can be seen on their own', async () => {
+  await open('', async page => {
+    await page.click('#hnBtn')
+    assert.deepEqual(await names(page), ['A guide shown on HN'])
+    await page.reload({ waitUntil: 'networkidle' })
+    assert.deepEqual(await names(page), ['A guide shown on HN'])
+  })
+})
+
+await check('high contrast still shows what is chosen', async () => {
+  await open('#cat=ai', async page => {
+    await page.emulateMedia({ forcedColors: 'active' })
+    const colour = s => page.$eval(s, e => getComputedStyle(e).backgroundColor)
+    assert.notEqual(await colour('#legend [data-cat="ai"]'), await colour('#legend [data-cat="dev"]'))
+  })
+})
+
+await check('the list prints without the radar and the buttons', async () => {
+  await open('#cat=ai', async page => {
+    await page.emulateMedia({ media: 'print' })
+    assert.equal(await page.isVisible('#radar'), false)
+    assert.equal(await page.isVisible('#search'), false)
+    assert.ok(await page.isVisible('#panel .list'))
+    assert.equal(await page.$eval('#panel .list b', e => getComputedStyle(e).color), 'rgb(0, 0, 0)')
+  })
+})
+
+await check('a link can open a comparison', async () => {
+  await open(`#compare=${encodeURIComponent(url('ai', 0) + ' ' + url('dev', 1))}`, async page => {
+    await page.click('#compareBtn')
+    const link = page.url()
+    await page.click('#drawerClose')
+    await page.waitForFunction(() => !location.hash.includes('show='))
+    await page.goto('about:blank')
+    await page.goto(link, { waitUntil: 'networkidle' })
+    assert.equal(await text(page, '#dTitle'), 'Comparing 2 tools')
   })
 })
 
