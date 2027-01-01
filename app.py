@@ -45,6 +45,14 @@ def _start_server():
     main()
 
 
+def _is_subscribed(answer: str) -> bool:
+    import json
+    try:
+        return json.loads(answer).get("subscribed") is True
+    except (AttributeError, ValueError):
+        return False
+
+
 # ── pywebview JS API ──────────────────────────────────────────────────────────
 
 class Api:
@@ -122,7 +130,7 @@ class Api:
 
         return {
             "starred":      star_code == 0,
-            "watching":     watch_code == 0 and '"subscribed": true' in watch_out,
+            "watching":     watch_code == 0 and _is_subscribed(watch_out),
             "cloned":       os.path.exists(cloned_path),
             "cloned_path":  cloned_path if os.path.exists(cloned_path) else None,
             "gh_available": star_code != -2,

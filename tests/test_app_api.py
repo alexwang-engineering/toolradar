@@ -62,3 +62,20 @@ def test_clone_repo_uses_canonical_url(monkeypatch, tmp_path):
     assert result["success"] is True
     assert seen["cmd"][:4] == ["git", "clone", "--depth=1", "--"]
     assert seen["cmd"][4] == "https://github.com/psf/requests.git"
+
+
+URL = "https://github.com/o/r"
+
+
+def _state(monkeypatch, tmp_path, star, watch):
+    """check_repo_state() with gh answering (exit code, stdout, stderr)."""
+    monkeypatch.setattr(app, "tool_path", lambda repo: tmp_path / repo)
+    monkeypatch.setattr(app.Api, "_gh", lambda self, args, timeout=8: star if "starred" in args[1] else watch)
+    return app.Api().check_repo_state(URL)
+
+
+@pytest.mark.parametrize("answer, watching", [
+    ('{"subscribed":true,"ignored":false}', True), ('{"subscribed": true}', True),
+    ('{"subscribed":false}', False), ("", False)])
+def test_watching_is_read_from_any_json_spacing(monkeypatch, tmp_path, answer, watching):
+    assert _state(monkeypatch, tmp_path, (0, "", ""), (0, answer, ""))["watching"] is watching
