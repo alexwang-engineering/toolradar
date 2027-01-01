@@ -237,3 +237,12 @@ body.hosted .stage__meta { min-height: 4.35em; min-height: 3lh; }
   :root { --bg: #04121a; --bg-2: #071a24; --ring: #6f929f; --mute: #d5e2e5; }
   .radar.dim .pt:not(.match) { opacity: .3; }
 }
+@media print {
+  :root { --bg: #fff; --bg-2: #fff; --bg-3: #fff; --ink: #000; --mute: #333; --ring: #999; --up: #000; --down: #000; --warn: #000; color-scheme: light; }
+  body { background: #fff; }
+  .shell { display: block; height: auto; }
+  .side { overflow: visible; border: 0; padding: 0; }
+  .controls, .radar-wrap, .key, .legend, .langs, .search, .more, .sort, .pick .btn, .tray, .toast, .skip, .link { display: none !important; }
+  .list li { break-inside: avoid; }
+  .list b, .list small { white-space: normal; }
+}

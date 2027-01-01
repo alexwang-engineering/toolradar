@@ -358,6 +358,16 @@ await check('high contrast still shows what is chosen', async () => {
   })
 })
 
+await check('the list prints without the radar and the buttons', async () => {
+  await open('#cat=ai', async page => {
+    await page.emulateMedia({ media: 'print' })
+    assert.equal(await page.isVisible('#radar'), false)
+    assert.equal(await page.isVisible('#search'), false)
+    assert.ok(await page.isVisible('#panel .list'))
+    assert.equal(await page.$eval('#panel .list b', e => getComputedStyle(e).color), 'rgb(0, 0, 0)')
+  })
+})
+
 // --- end of checks ---
 await browser.close()
 server.close()
