@@ -872,7 +872,7 @@ async function refresh() {
       tries++;
       try {
         const st = await fetch("/api/status").then((r) => r.json());
-        if (!st.running) await done(st.last_error ? "Collection failed; showing the last list" : "New list collected");
+        if (!st.running) await done(st.last_error ? `${st.last_error}. Showing the last list.` : "New list collected");
       } catch (_) {}
       if (tries > 125) await done("Timed out; showing the last list");
     }, 5000);

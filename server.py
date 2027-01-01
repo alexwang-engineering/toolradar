@@ -11,8 +11,6 @@ import http.server
 import json
 import os
 import socketserver
-import subprocess
-import sys
 import threading
 import time
 import webbrowser
@@ -21,6 +19,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 import history
+import scraper
 
 PORT      = 8742
 HOST      = "127.0.0.1"
@@ -28,7 +27,32 @@ BASE_DIR  = Path(__file__).parent
 DATA_FILE = BASE_DIR / "data" / "tools.json"
 WEB_DIR   = BASE_DIR / "web"
 
+_lock  = threading.Lock()
 _state = {"running": False, "last_error": None}
+
+
+def collect_in_background() -> bool:
+    """Collect a new list and add it to the history. False when one is already running.
+
+    Runs in this process: in the packaged app sys.executable is ToolRadar itself,
+    so starting scraper.py with it opened a second window instead.
+    """
+    with _lock:
+        if _state["running"]:
+            return False
+        _state.update(running=True, last_error=None)
+
+    def _run():
+        try:
+            scraper.run_scraper()
+            history.update(DATA_FILE, DATA_FILE.parent / "history.json")
+        except Exception as e:
+            _state["last_error"] = str(e)[:300]
+        finally:
+            _state["running"] = False
+
+    threading.Thread(target=_run, daemon=True).start()
+    return True
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
@@ -61,30 +85,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self._send_json(200, body)
 
     def _refresh(self):
-        if _state["running"]:
-            self._send_json(200, json.dumps({"status": "already_running"}).encode())
-            return
-
-        _state["running"]    = True
-        _state["last_error"] = None
-
-        def _run():
-            try:
-                r = subprocess.run(
-                    [sys.executable, str(BASE_DIR / "scraper.py")],
-                    capture_output=True, text=True, timeout=600,
-                )
-                if r.returncode != 0:
-                    _state["last_error"] = r.stderr[:300]
-                else:
-                    history.update(DATA_FILE, DATA_FILE.parent / "history.json")
-            except Exception as e:
-                _state["last_error"] = str(e)
-            finally:
-                _state["running"] = False
-
-        threading.Thread(target=_run, daemon=True).start()
-        self._send_json(202, json.dumps({"status": "started"}).encode())
+        started = collect_in_background()
+        self._send_json(202 if started else 200,
+                        json.dumps({"status": "started" if started else "already_running"}).encode())
 
     def _status(self):
         self._send_json(200, json.dumps(_state).encode())
@@ -130,17 +133,7 @@ def main():
     if _needs_update():
         print("📡 Data missing or stale — refreshing in the background...\n")
 
-        def _bg_scrape():
-            _state["running"] = True
-            try:
-                from scraper import run_scraper
-                run_scraper()
-            except Exception as e:
-                _state["last_error"] = str(e)
-            finally:
-                _state["running"] = False
-
-        threading.Thread(target=_bg_scrape, daemon=True).start()
+        collect_in_background()
 
     if not os.environ.get("TOOLRADAR_NO_BROWSER"):
         def _open():

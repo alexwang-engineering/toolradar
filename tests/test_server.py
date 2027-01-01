@@ -1,4 +1,6 @@
 import json
+import threading
+import time
 from datetime import datetime, timedelta
 
 import server
@@ -27,3 +29,37 @@ def test_needs_update_by_age(tmp_path, monkeypatch):
 def test_needs_update_on_corrupt_file(tmp_path, monkeypatch):
     _write(tmp_path, monkeypatch, "{not json")
     assert server._needs_update()
+
+
+def _wait():
+    for _ in range(200):
+        if not server._state["running"]:
+            return
+        time.sleep(0.01)
+    raise AssertionError("the collection never finished")
+
+
+def test_a_collection_is_added_to_the_history(tmp_path, monkeypatch):
+    _write(tmp_path, monkeypatch, "{}")
+    monkeypatch.setattr(server.scraper, "run_scraper", lambda: server.DATA_FILE.write_text(json.dumps(
+        {"last_updated": "2026-12-31T13:00:00", "categories": []})))
+    assert server.collect_in_background()
+    _wait()
+    assert server._state["last_error"] is None
+    assert [w["week"] for w in json.loads((tmp_path / "history.json").read_text())["weeks"]] == ["2026-W53"]
+
+
+def test_only_one_collection_runs_and_its_error_is_kept(tmp_path, monkeypatch):
+    _write(tmp_path, monkeypatch, "{}")
+    go = threading.Event()
+
+    def fail():
+        go.wait(2)
+        raise RuntimeError("no network")
+
+    monkeypatch.setattr(server.scraper, "run_scraper", fail)
+    assert server.collect_in_background()
+    assert not server.collect_in_background()
+    go.set()
+    _wait()
+    assert server._state["last_error"] == "no network"
