@@ -68,3 +68,20 @@ def test_hacker_news_asks_for_the_posts_with_the_most_points(monkeypatch, naps):
     monkeypatch.setattr(scraper.requests, "get", get)
     assert [(t["name"], t["score"]) for t in scraper.fetch_hackernews()] == [("A thing", 900)]
     assert asked == ["https://hn.algolia.com/api/v1/search"]
+
+
+ROW = """<article class="Box-row"><h2><a href="/o/busy">o / busy</a></h2><p>A tool</p>
+<a href="/o/busy/stargazers">1,234</a></article>"""
+
+
+def test_trending_asks_a_busy_page_again(monkeypatch, naps):
+    answers = iter([Answer(429)] + [Answer(text=ROW)] * 100)
+    monkeypatch.setattr(scraper.requests, "get", lambda url, **kw: next(answers))
+    assert [(t["name"], t["score"]) for t in scraper.fetch_github_trending()] == [("o/busy", 1234)]
+    assert scraper.RETRY_PAUSE in naps
+
+
+def test_trending_reports_a_page_that_stays_down(monkeypatch, naps, capsys):
+    monkeypatch.setattr(scraper.requests, "get", lambda url, **kw: Answer(503))
+    assert scraper.fetch_github_trending() == []
+    assert "HTTP 503" in capsys.readouterr().out

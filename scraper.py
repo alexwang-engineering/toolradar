@@ -34,6 +34,7 @@ MAX_PER_CAT        = 30    # hard cap on tools shown per category
 # GitHub allows 30 searches a minute. Without the pause only the first 30 topics
 # were collected, so Data & Analytics (last in the list) was missing altogether.
 SEARCH_PAUSE       = 2.1   # seconds between searches
+RETRY_PAUSE        = 5     # seconds before asking a busy page again
 SEARCH_WINDOW      = 61    # seconds to wait once the limit is hit
 MIN_CAT_TOOLS      = 10    # categories with fewer tools are hidden
 
@@ -287,7 +288,11 @@ def fetch_github_trending() -> list:
             path = f"/{lang}" if lang else ""
             url  = f"https://github.com/trending{path}?since={period}"
             try:
-                r    = requests.get(url, headers=HEADERS, timeout=15)
+                r = requests.get(url, headers=HEADERS, timeout=15)
+                if r.status_code == 429 or r.status_code >= 500:
+                    time.sleep(RETRY_PAUSE)
+                    r = requests.get(url, headers=HEADERS, timeout=15)
+                r.raise_for_status()
                 soup = BeautifulSoup(r.text, "html.parser")
                 for art in soup.select("article.Box-row"):
                     a = art.select_one("h2 a")
