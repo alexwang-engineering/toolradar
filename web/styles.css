@@ -227,3 +227,5 @@ body.hosted .stage__meta { min-height: 4.35em; min-height: 3lh; }
 .d-walk { display: flex; align-items: center; gap: 10px; margin: -6px 44px 18px 0; font-size: 13px; color: var(--mute); }
 .chip:disabled { opacity: .45; cursor: default; }
 .more + .more { margin-left: 16px; }
+.nojs { margin: 0; padding: 18px; background: var(--bg-3); }
+.nojs a { color: var(--warn); }

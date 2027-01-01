@@ -295,6 +295,26 @@ await check('a tap beside a dot opens the nearest tool', async () => {
   }, phone)
 })
 
+await check('a list that did not load can be asked for again', async () => {
+  const list = answers.get('/tools.json')
+  answers.set('/tools.json', null)
+  await open('', async page => {
+    assert.equal(await text(page, '#emptyTitle'), 'The list did not load')
+    answers.set('/tools.json', list)
+    await page.click('#retryBtn')
+    await page.waitForSelector('#empty', { state: 'hidden' })
+    assert.equal(await page.locator('#radarDots .pt').count(), 36)
+  })
+})
+
+await check('without JavaScript the page says what is missing', async () => {
+  const context = await browser.newContext({ javaScriptEnabled: false })
+  const page = await context.newPage()
+  await page.goto(`${base}?hosted`)
+  assert.ok(await page.isVisible('.nojs'))
+  await context.close()
+})
+
 // --- end of checks ---
 await browser.close()
 server.close()

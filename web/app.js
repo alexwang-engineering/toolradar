@@ -204,12 +204,15 @@ async function loadData() {
     S.data = await r.json();
   } catch (e) {
     S.data = null;
+    $("emptyTitle").textContent = "The list did not load";
+    $("retryBtn").classList.remove("hidden");
     $("emptyText").textContent = HOSTED
-      ? "The list could not be loaded. Try again in a minute."
+      ? "Check the connection, then try again."
       : `The list could not be loaded (${e.message}). Collect it now.`;
   }
   if (!S.data?.categories?.length) { $("empty").classList.remove("hidden"); return; }
   $("empty").classList.add("hidden");
+  $("retryBtn").classList.add("hidden");
 
   let weeks = [];
   try {
@@ -1121,6 +1124,7 @@ $("trayClear").addEventListener("click", () => { S.compare = []; renderTray(); r
 
 $("refreshBtn").addEventListener("click", refresh);
 $("emptyFetchBtn").addEventListener("click", refresh);
+$("retryBtn").addEventListener("click", loadData);
 $("skip").addEventListener("click", (e) => { e.preventDefault(); $("search").focus(); });
 $("drawerClose").addEventListener("click", closeDrawer);
 $("drawerScrim").addEventListener("click", closeDrawer);

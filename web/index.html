@@ -21,6 +21,7 @@
 </head>
 <body>
 <a class="skip" id="skip" href="#search">Skip to the tool list</a>
+<noscript><p class="nojs">ToolRadar needs JavaScript to draw the radar. The newest tools are also in the <a href="feed.xml">feed</a>.</p></noscript>
 <main class="shell" id="shell">
 
   <section class="stage" aria-labelledby="title">
@@ -90,9 +91,10 @@
 </div>
 
 <div class="empty hidden" id="empty">
-  <h2>No tools collected yet</h2>
+  <h2 id="emptyTitle">No tools collected yet</h2>
   <p id="emptyText">Collect the first list to fill the radar.</p>
   <button class="btn desktop-only" id="emptyFetchBtn" type="button">Collect now</button>
+  <button class="btn hidden" id="retryBtn" type="button">Try again</button>
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
