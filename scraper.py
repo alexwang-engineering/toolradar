@@ -507,13 +507,18 @@ def build_data(raw: list) -> dict:
     prev_tool_ranks, prev_cat_ranks = _load_prev_ranks()
 
     # Deduplicate by URL (first occurrence wins — trending before topics)
+    # A repo in both keeps its place but takes the category from the topic search,
+    # which knows the repo's own topics instead of guessing from a sentence.
     by_url: dict = {}
     for t in raw:
         if _is_unsuitable(t):
             continue
         url = t.get("url", "")
-        if url and url not in by_url:
-            by_url[url] = t
+        if not url:
+            continue
+        first = by_url.setdefault(url.lower().rstrip("/"), t)
+        if first is not t and t.get("source") == "GitHub":
+            first["category"] = t["category"]
     tools = list(by_url.values())
 
     # Group by category
