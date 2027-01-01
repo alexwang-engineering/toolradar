@@ -301,6 +301,11 @@ function place(t, score, cats) {
 
 // ── Render ────────────────────────────────────────────────────
 function render() {
+  // Redrawing replaces the buttons, so the one in use gets its focus back.
+  const used = document.activeElement;
+  const attr = ["cat", "lang", "key"].find((a) => used?.dataset?.[a]);
+  const box = attr && used.closest("#legend, #langs, #panel");
+  const again = box && `#${box.id} [data-${attr}="${CSS.escape(used.dataset[attr])}"]`;
   computeScale();
   renderMeta();
   renderControls();
@@ -311,6 +316,7 @@ function render() {
   renderTray();
   writeHash();
   firstPaint = false;
+  if (again) document.querySelector(again)?.focus();
 }
 
 function renderMeta() {
@@ -971,7 +977,9 @@ $("playBtn").addEventListener("click", () => {
 
 $("trayItems").addEventListener("click", (e) => {
   const b = e.target.closest("[data-remove]");
-  if (b) toggleCompare(b.dataset.remove);
+  if (!b) return;
+  toggleCompare(b.dataset.remove);
+  ($("trayItems").querySelector("button") || $("search")).focus();
 });
 $("compareBtn").addEventListener("click", openCompare);
 $("trayClear").addEventListener("click", () => { S.compare = []; renderTray(); renderRadar(); writeHash(); });

@@ -101,6 +101,16 @@ await check('the web page has no buttons that only work in the desktop app', asy
   })
 })
 
+await check('the keyboard stays on a category or language after choosing it', async () => {
+  await open('', async page => {
+    for (const button of ['#legend [data-cat="dev"]', '#langs [data-lang="Go"]']) {
+      await page.focus(button)
+      await page.keyboard.press('Enter')
+      assert.ok(await page.$eval(button, b => b === document.activeElement), button)
+    }
+  })
+})
+
 // --- end of checks ---
 await browser.close()
 server.close()
