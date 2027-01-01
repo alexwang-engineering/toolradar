@@ -188,6 +188,14 @@ await check('the pick of the day changes every day and opens its tool', async ()
   assert.equal(picks.size, 3)
 })
 
+await check('a tool from Hacker News leads to its comments', async () => {
+  await open(`#tool=${encodeURIComponent('https://guide.example/')}`, async page => {
+    assert.equal(await page.getAttribute('#dTalk', 'href'), 'https://news.ycombinator.com/item?id=4242')
+    assert.match(await text(page, '#drawerBody'), /321/)
+  })
+  await open(`#tool=${encodeURIComponent(url('ai', 0))}`, async page => assert.equal(await page.locator('#dTalk').count(), 0))
+})
+
 // --- end of checks ---
 await browser.close()
 server.close()

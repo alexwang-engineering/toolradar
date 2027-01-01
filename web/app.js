@@ -159,6 +159,7 @@ function stepFromData(data) {
       tools.set(key, {
         key, name: t.name, score: t.score || 0, rank: t.rank, cat: c.id,
         lang: (t.tags || [])[0] || null, hn: t.source === "HackerNews",
+        talk: /^hn_\d+$/.test(t.id || "") ? `https://news.ycombinator.com/item?id=${t.id.slice(3)}` : null,
         source: t.source, desc: t.description || "", url: t.url, tags: t.tags || [],
       });
     }
@@ -742,11 +743,13 @@ ${gh ? `<div class="d-sec"><h3>Get the code</h3>${cmd(`git clone --depth=1 https
       ${isWebview ? "" : `<p class="note">These work in the ToolRadar desktop app.</p>`}
     </div>` : ""}
     ${isWebUrl(tool.url) ? `<a class="btn d-open" id="dOpen" href="${esc(tool.url)}" target="_blank" rel="noopener noreferrer">Open ${gh ? "on GitHub" : "the page"}</a>` : ""}
+    ${tool.talk && tool.talk !== tool.url ? `<a class="btn btn--ghost d-open" id="dTalk" href="${esc(tool.talk)}" target="_blank" rel="noopener noreferrer">Read the comments</a>` : ""}
   `;
 
   const body = $("drawerBody");
   body.querySelectorAll("[data-copy]").forEach((b) => b.addEventListener("click", () => copyCmd(b.dataset.copy)));
   $("dOpen")?.addEventListener("click", (e) => { if (window.pywebview) { e.preventDefault(); openUrl(tool.url); } });
+  $("dTalk")?.addEventListener("click", (e) => { if (window.pywebview) { e.preventDefault(); openUrl(tool.talk); } });
   $("cmpToggle").addEventListener("click", (e) => {
     if (!toggleCompare(key)) return;
     const on = S.compare.includes(key);
