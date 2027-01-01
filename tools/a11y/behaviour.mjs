@@ -200,7 +200,7 @@ await check('one tool with few stars does not squeeze the others together', asyn
   answers.get('/tools.json').categories[1].tools[11].score = 1
   await open('', async page => {
     const [lowest, middle, top] = await page.evaluate(() => [1, 4000, 12020].map(radial))
-    assert.ok(lowest === 0.12 && middle > 0.4 && middle < 0.8 && top > 0.99, [lowest, middle, top].join())
+    assert.ok(lowest === 0.3 && middle > 0.4 && middle < 0.85 && top > 0.99, [lowest, middle, top].join())
   })
 })
 

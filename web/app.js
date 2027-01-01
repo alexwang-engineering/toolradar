@@ -310,7 +310,7 @@ const VIEW = {
   full: { cx: 400, cy: 360, r: 290 },
   fan: { cx: 400, cy: 650, r: 470, a0: -Math.PI * 0.86, a1: -Math.PI * 0.14 },
 };
-const INNER = 0.12;
+const INNER = 0.3;
 let SCALE = { lo: 0, span: 1 };
 
 // The newest list sets the scale, so dots do not jump when the week changes. The
