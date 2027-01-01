@@ -4,7 +4,7 @@
 Usage: feed.py <history.json> <tools.json> <page url> > feed.xml
 
 One entry per week in the history (newest first), listing the tools that were
-not in the week before it, highest score first. The oldest week has nothing to
+not in any earlier week of the history, highest score first. The oldest week has nothing to
 compare with, so it gets no entry. Descriptions come from tools.json when the
 tool is still in the current list.
 """
@@ -24,11 +24,12 @@ def new_tools(weeks: list[dict]) -> list[tuple[dict, list[tuple[str, list]]]]:
     """(week, [(url, [name, score, rank, category, language]), ...]) for every week after the first."""
     ordered = sorted(weeks, key=lambda w: w.get("date", ""))
     out = []
-    for before, week in zip(ordered, ordered[1:]):
-        seen = before.get("tools", {})
+    seen = set(ordered[0].get("tools", {})) if ordered else set()
+    for week in ordered[1:]:
         fresh = [(key, t) for key, t in week.get("tools", {}).items() if key not in seen]
         fresh.sort(key=lambda kt: -(kt[1][1] or 0))
         out.append((week, fresh))
+        seen.update(week.get("tools", {}))
     return list(reversed(out))
 
 

@@ -141,6 +141,16 @@ await check('a search looks for every word, names first', async () => {
   })
 })
 
+await check('a tool that returns after a break is not called new', async () => {
+  const weeks = answers.get('/history.json').weeks
+  delete weeks[1].tools[url('dev', 2)]
+  await open('#cat=dev', async page => {
+    const row = page.locator(`#panel [data-key="${url('dev', 2)}"] em`)
+    assert.equal(await row.innerText(), 'back')
+  })
+  await open('', async page => assert.match(await text(page, '#panel'), /\n1 new since 24 December/))
+})
+
 // --- end of checks ---
 await browser.close()
 server.close()

@@ -69,3 +69,9 @@ def test_hacker_news_tools_count_points_wherever_they_link():
         "https://github.com/o/repo": ["Repo", 70, 3, "ai", None, "stars"]}}
     out = feed.build({"weeks": [{"week": "2026-W52", "date": "2026-12-24", "tools": {}}, week]}, {}, "https://x.example")
     assert "90 points" in out and "80 points" in out and "70 stars" in out
+
+
+def test_a_tool_that_comes_back_is_not_new_again():
+    weeks = [_week("2026-W51", "2026-12-17", [("a", 5)]), _week("2026-W52", "2026-12-24", [("b", 5)]),
+             _week("2026-W53", "2026-12-31", [("a", 6), ("c", 5)])]
+    assert [[t[0] for _, t in fresh] for _, fresh in feed.new_tools(weeks)] == [["o/c"], ["o/b"]]

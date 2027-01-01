@@ -90,6 +90,7 @@ function hash01(s) {
 function changeText(t) {
   if (!t || t.was === undefined || t.was === "none") return { txt: "", cls: "" };
   if (t.was === "absent") return { txt: "new", cls: "new" };
+  if (t.was === "back") return { txt: "back", cls: "new" };
   if (t.was === "moved") return { txt: "moved in", cls: "new" };
   const rc = t.rc;
   if (rc > 0) return { txt: `up ${rc}`, cls: "up" };
@@ -209,6 +210,7 @@ async function loadData() {
 function shown() {
   const cur = S.steps[S.step];
   const prev = S.steps[S.step - 1];
+  const earlier = S.steps.slice(0, Math.max(0, S.step - 1));
   const latest = S.steps[S.steps.length - 1].tools;
   const list = [...cur.tools.values()].map((t) => {
     const p = prev?.tools.get(t.key);
@@ -220,9 +222,10 @@ function shown() {
       source: t.source || live?.source,
       prevScore: p && p.cat === t.cat ? p.score : null,
       rc: prev ? (p && p.cat === t.cat ? p.rank - t.rank : null) : null,
-      // none: no earlier collection; absent: not in it; moved: in another
+      // none: no earlier collection; absent: never seen before; back: seen, but
+      // not in the collection before this one; moved: in another
       // category then; same: same category (rc says how far it moved).
-      was: !prev ? "none" : !p ? "absent" : p.cat !== t.cat ? "moved" : "same",
+      was: !prev ? "none" : !p ? (earlier.some((st) => st.tools.has(t.key)) ? "back" : "absent") : p.cat !== t.cat ? "moved" : "same",
       prevCat: p?.cat ?? null,
       prevRank: p?.rank ?? null,
     };
@@ -674,6 +677,7 @@ function openDrawer(key) {
   const ch = changeText(tool);
   const was = {
     absent: "not collected",
+    back: "not collected",
     moved: `#${tool.prevRank} in ${catName(tool.prevCat)}`,
     same: `#${tool.prevRank}`,
   }[tool.was] || "–";
