@@ -80,6 +80,7 @@ const S = {
   saved: loadSaved(),  // {key: name} of the tools you saved in this browser
   savedOnly: false,
   hnOnly: false,       // only tools shown on Hacker News
+  comparing: false,    // the comparison is open in the drawer
   openKey: null,       // tool shown in the drawer
   showAll: false,
   sort: "rank",        // order of a category's list, a key of SORTS
@@ -887,7 +888,11 @@ function openCompare() {
       ${rows.map(([label, f]) => `<div class="cmp__row"><span>${label}</span>${tools.map((t) => `<div>${f(t)}</div>`).join("")}</div>`).join("")}
       ${S.steps.length > 1 ? `<div class="cmp__row"><span>Over ${S.steps.length} collections</span>${tools.map((t) => `<div>${sparkline(t.key, 110, 36) || "–"}</div>`).join("")}</div>` : ""}
     </div>
+    <div class="acts cmp__acts"><button class="btn btn--ghost" id="shareCmp" type="button">Copy link to this comparison</button></div>
     <p class="note">Stars are GitHub stars and points are Hacker News points, so the two are not directly comparable.</p>`;
+  S.comparing = true;
+  writeHash();
+  $("shareCmp").addEventListener("click", () => copyCmd(location.href, "Link copied"));
   showDrawer();
 }
 
@@ -906,6 +911,7 @@ function closeDrawer() {
   for (const id of BEHIND_DRAWER) $(id)?.removeAttribute("inert");
   $("drawer").classList.add("hidden");
   S.openKey = null;
+  S.comparing = false;
   writeHash();
   lastFocus?.focus?.();
 }
@@ -981,13 +987,14 @@ function writeHash() {
   if (S.cat && S.sort !== "rank") p.set("sort", S.sort);
   if (S.compare.length) p.set("compare", S.compare.join(" "));
   if (S.openKey) p.set("tool", S.openKey);
+  if (S.comparing) p.set("show", "comparison");
   const h = p.toString();
   const next = location.pathname + location.search + (h ? "#" + h : "");
   if (next === location.pathname + location.search + location.hash) return;
   // Opening a category or a tool adds a step, so the Back button closes it
   // instead of leaving the page. Closing it in the page takes that step back.
   const before = new URLSearchParams(location.hash.slice(1));
-  const added = ["tool", "cat"].find((k) => p.has(k) && !before.has(k));
+  const added = ["tool", "show", "cat"].find((k) => p.has(k) && !before.has(k));
   const step = window.history.state?.opened;
   if (step && !p.has(step)) { ownBack = true; window.history.back(); return; }
   if (added) window.history.pushState({ opened: added }, "", next);
@@ -1010,6 +1017,7 @@ function readHash() {
   S.compare = (p.get("compare") || "").split(" ").filter((k) => all.has(k)).slice(0, 3);
   const tool = p.get("tool");
   if (tool && all.has(tool)) setTimeout(() => openDrawer(tool), 0);
+  else if (p.has("show") && S.compare.length > 1) setTimeout(openCompare, 0);
   else if (S.openKey) closeDrawer();
 }
 
@@ -1188,7 +1196,8 @@ $("search").addEventListener("keydown", (e) => {
 window.addEventListener("hashchange", () => {
   if (!S.steps.length) return;
   if (ownBack) { ownBack = false; writeHash(); return; }
-  const closing = S.openKey && !new URLSearchParams(location.hash.slice(1)).has("tool");
+  const now = new URLSearchParams(location.hash.slice(1));
+  const closing = (S.openKey && !now.has("tool")) || (S.comparing && !now.has("show"));
   if (closing) { closeDrawer(); return; }
   applyingHash = true;
   readHash();

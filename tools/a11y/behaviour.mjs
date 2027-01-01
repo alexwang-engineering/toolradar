@@ -368,6 +368,18 @@ await check('the list prints without the radar and the buttons', async () => {
   })
 })
 
+await check('a link can open a comparison', async () => {
+  await open(`#compare=${encodeURIComponent(url('ai', 0) + ' ' + url('dev', 1))}`, async page => {
+    await page.click('#compareBtn')
+    const link = page.url()
+    await page.click('#drawerClose')
+    await page.waitForFunction(() => !location.hash.includes('show='))
+    await page.goto('about:blank')
+    await page.goto(link, { waitUntil: 'networkidle' })
+    assert.equal(await text(page, '#dTitle'), 'Comparing 2 tools')
+  })
+})
+
 // --- end of checks ---
 await browser.close()
 server.close()

@@ -246,3 +246,4 @@ body.hosted .stage__meta { min-height: 4.35em; min-height: 3lh; }
   .list li { break-inside: avoid; }
   .list b, .list small { white-space: normal; }
 }
+.cmp__acts { margin-top: 16px; }
