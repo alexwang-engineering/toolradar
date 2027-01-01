@@ -130,6 +130,9 @@ def test_hackernews_keeps_show_hn_and_drops_questions(monkeypatch):
         def json(self):
             return {"hits": self._hits}
 
+        def raise_for_status(self):
+            pass
+
     def fake_get(url, params, timeout):
         asked.append(params["tags"])
         return Reply([

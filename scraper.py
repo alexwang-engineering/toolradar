@@ -335,12 +335,14 @@ def fetch_hackernews() -> list:
 
     cutoff = int((datetime.now() - timedelta(days=90)).timestamp())
 
+    # Without words to look for, /search puts the most points first. The newest
+    # 100 (/search_by_date) reached back three weeks and missed the best posts.
     # Only Show HN posts: people showing something they built. Ask HN and
     # Tell HN are questions and announcements, not tools, so they are left out.
     for tag in ("show_hn",):
         try:
             r = requests.get(
-                "https://hn.algolia.com/api/v1/search_by_date",
+                "https://hn.algolia.com/api/v1/search",
                 params={
                     "tags":           f"story,{tag}",
                     "hitsPerPage":    "100",
@@ -348,6 +350,7 @@ def fetch_hackernews() -> list:
                 },
                 timeout=12,
             )
+            r.raise_for_status()
             for h in r.json().get("hits", []):
                 oid = h.get("objectID", "")
                 if oid in seen:

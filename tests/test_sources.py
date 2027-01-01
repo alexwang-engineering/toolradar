@@ -44,3 +44,27 @@ def test_topics_stay_under_thirty_searches_a_minute(monkeypatch, naps):
 def test_topics_stop_at_once_when_gh_is_not_signed_in(monkeypatch, naps):
     _gh(monkeypatch, [(4, "", "To get started with GitHub CLI, please run:  gh auth login")])
     assert scraper.fetch_github_topics() == []
+
+
+class Answer:
+    def __init__(self, status=200, text="", data=None):
+        self.status_code, self.text, self._data = status, text, data
+
+    def json(self):
+        return self._data
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise scraper.requests.HTTPError(f"HTTP {self.status_code}")
+
+
+def test_hacker_news_asks_for_the_posts_with_the_most_points(monkeypatch, naps):
+    asked = []
+
+    def get(url, **kw):
+        asked.append(url)
+        return Answer(data={"hits": [{"objectID": "7", "title": "Show HN: A thing", "points": 900, "url": "https://thing.example"}]})
+
+    monkeypatch.setattr(scraper.requests, "get", get)
+    assert [(t["name"], t["score"]) for t in scraper.fetch_hackernews()] == [("A thing", 900)]
+    assert asked == ["https://hn.algolia.com/api/v1/search"]
