@@ -113,20 +113,20 @@ async function copyCmd(text, done = "Copied") {
   }
 }
 
-function detectInstallCmds(tags, repo, url) {
-  const t = (tags || []).map((s) => s.toLowerCase());
+// Commands built from the repository's name and language. The package can have
+// another name, and a package of this name can belong to someone else, so the
+// panel says that they are guesses. Cloning always gets the right code.
+function installGuesses(lang, repo, owner) {
   const pkg = repo.replace(/[_\s]+/g, "-").toLowerCase();
-  if (t.some((s) => ["python", "python3", "jupyter", "ipynb", "jupyter notebook"].includes(s)))
-    return [`pip install ${pkg}`, `pipx install ${pkg}`];
-  if (t.some((s) => ["javascript", "typescript", "node.js", "nodejs", "npm"].includes(s)))
-    return [`npm install -g ${pkg}`, `npx ${pkg}`];
-  if (t.includes("rust")) return [`cargo install ${pkg}`];
-  if (t.includes("go")) {
-    const m = url.match(/github\.com\/([^/?#]+\/[^/?#]+)/);
-    if (m) return [`go install github.com/${m[1]}@latest`];
-  }
-  if (t.some((s) => ["ruby", "gem"].includes(s))) return [`gem install ${pkg}`];
-  return [`git clone --depth=1 ${url}`];
+  return {
+    Python: [`pipx install ${pkg}`, `pip install ${pkg}`],
+    "Jupyter Notebook": [`pip install ${pkg}`],
+    JavaScript: [`npx ${pkg}`, `npm install ${pkg}`],
+    TypeScript: [`npx ${pkg}`, `npm install ${pkg}`],
+    Rust: [`cargo install ${pkg}`],
+    Go: [`go install github.com/${owner}/${repo}@latest`],
+    Ruby: [`gem install ${pkg}`],
+  }[lang] || [];
 }
 
 function detectWebview() {
@@ -669,7 +669,9 @@ function openDrawer(key) {
   }[tool.was] || "–";
   const gh = (tool.url || "").match(/^https?:\/\/github\.com\/([^/?#]+)\/([^/?#]+?)(?:\.git)?\/?$/);
   const repo = gh ? gh[2] : null;
-  const cmds = repo ? detectInstallCmds(tool.tags, repo, tool.url) : [];
+  // A list of links has nothing to install.
+  const guesses = repo && tool.cat !== "learn" ? installGuesses(tool.lang, repo, gh[1]) : [];
+  const cmd = (c) => `<div class="cmd"><code tabindex="0">${esc(c)}</code><button type="button" data-copy="${esc(c)}">Copy</button></div>`;
   const spark = sparkline(key);
   const picked = S.compare.includes(key);
 
@@ -689,7 +691,9 @@ function openDrawer(key) {
       <button class="btn btn--ghost" id="cmpToggle" type="button" aria-pressed="${picked}">${picked ? "Remove from comparison" : "Add to comparison"}</button>
       <button class="btn btn--ghost" id="shareBtn" type="button">Copy link to this tool</button>
     </div>
-    ${cmds.length ? `<div class="d-sec"><h3>Install</h3>${cmds.map((c) => `<div class="cmd"><code tabindex="0">${esc(c)}</code><button type="button" data-copy="${esc(c)}">Copy</button></div>`).join("")}</div>` : ""}
+${gh ? `<div class="d-sec"><h3>Get the code</h3>${cmd(`git clone --depth=1 https://github.com/${gh[1]}/${repo}.git`)}</div>` : ""}
+    ${guesses.length ? `<div class="d-sec"><h3>Install, guessed from the name</h3>${guesses.map(cmd).join("")}
+      <p class="note">The package may have another name. Check the project's page before you run one of these.</p></div>` : ""}
     ${gh ? `<div class="d-sec">
       <h3>On this Mac</h3>
       <div class="acts">

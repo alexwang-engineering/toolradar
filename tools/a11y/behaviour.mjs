@@ -83,6 +83,17 @@ await check('dates are the same day everywhere', async () => {
   await open('', async page => assert.match(await text(page, '#meta'), /31 December 2026 \(yesterday\)/))
 })
 
+await check('install commands are marked as guesses, and cloning is always offered', async () => {
+  await open(`#tool=${encodeURIComponent(url('ai', 0))}`, async page => {
+    assert.match(await text(page, '#drawerBody'), /git clone --depth=1 https:\/\/github.com\/ai\/tool-0.git/)
+    assert.match(await text(page, '#drawerBody'), /Install, guessed from the name\s+pipx install tool-0/)
+  })
+  await open(`#tool=${encodeURIComponent(url('learn', 0))}`, async page => {
+    assert.doesNotMatch(await text(page, '#drawerBody'), /pipx/)
+    assert.match(await text(page, '#drawerBody'), /git clone/)
+  })
+})
+
 // --- end of checks ---
 await browser.close()
 server.close()
