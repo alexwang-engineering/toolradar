@@ -62,9 +62,9 @@ Language chips filter the radar and the list together:
 
 Opening a tool shows its stars, language, rank in its category and how far it
 moved since the previous collection, with its stars over the saved collections.
-Up to three tools can be compared side by side. Install commands can be copied;
-the "On this Mac" buttons (clone, star, open in GitHub Desktop) work in the
-desktop app.
+Up to three tools can be compared side by side. The clone command and guessed
+install commands can be copied; the desktop app adds "On this Mac" buttons
+(clone, star, watch, open in GitHub Desktop).
 
 The address keeps the current view (category, language, search, week,
 comparison, open tool), so a link opens exactly what you were looking at.

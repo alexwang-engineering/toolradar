@@ -94,6 +94,13 @@ await check('install commands are marked as guesses, and cloning is always offer
   })
 })
 
+await check('the web page has no buttons that only work in the desktop app', async () => {
+  await open(`#tool=${encodeURIComponent(url('ai', 0))}`, async page => {
+    assert.equal(await page.locator('#drawerBody button:disabled').count(), 0)
+    assert.equal(await page.locator('#cloneBtn').count(), 0)
+  })
+})
+
 // --- end of checks ---
 await browser.close()
 server.close()

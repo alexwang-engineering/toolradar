@@ -694,7 +694,7 @@ function openDrawer(key) {
 ${gh ? `<div class="d-sec"><h3>Get the code</h3>${cmd(`git clone --depth=1 https://github.com/${gh[1]}/${repo}.git`)}</div>` : ""}
     ${guesses.length ? `<div class="d-sec"><h3>Install, guessed from the name</h3>${guesses.map(cmd).join("")}
       <p class="note">The package may have another name. Check the project's page before you run one of these.</p></div>` : ""}
-    ${gh ? `<div class="d-sec">
+    ${gh && !HOSTED ? `<div class="d-sec">
       <h3>On this Mac</h3>
       <div class="acts">
         <button class="btn btn--ghost" id="cloneBtn" type="button">Clone to ~/tools/${esc(repo)}</button>
@@ -719,7 +719,7 @@ ${gh ? `<div class="d-sec"><h3>Get the code</h3>${cmd(`git clone --depth=1 https
   });
   $("shareBtn").addEventListener("click", () => copyCmd(location.href, "Link copied"));
 
-  if (gh) {
+  if (gh && !HOSTED) {
     if (!isWebview) {
       body.querySelectorAll(".d-sec .acts button").forEach((b) => { b.disabled = true; });
     } else {
