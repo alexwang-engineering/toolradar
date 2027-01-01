@@ -506,12 +506,12 @@ function renderLangs() {
   ).join("");
 }
 
-function row(t, i) {
+function row(t, i, number = fmtNum(t.score)) {
   const ch = changeText(t);
   return `<li><button type="button" data-key="${esc(t.key)}">
     <span class="n">${i + 1}</span>
     <span><b>${esc(t.name)}</b><small>${esc(t.desc || catName(t.cat))}</small></span>
-    <span class="s">${fmtNum(t.score)}<em class="${ch.cls}">${ch.txt}</em></span>
+    <span class="s">${number}<em class="${ch.cls}">${ch.txt}</em></span>
   </button></li>`;
 }
 
@@ -525,7 +525,7 @@ function renderPanel() {
     announce(`${hits.length} ${hits.length === 1 ? "match" : "matches"}`);
     p.innerHTML = `<h2>${hits.length} ${hits.length === 1 ? "match" : "matches"}</h2>
       <p class="sub">for ${what}, ${S.cat ? `in ${esc(catName(S.cat))}` : "across every category"}</p>`
-      + (hits.length ? `<ul class="list">${(S.showAll ? hits : hits.slice(0, 20)).map(row).join("")}</ul>`
+      + (hits.length ? `<ul class="list">${(S.showAll ? hits : hits.slice(0, 20)).map((t, i) => row(t, i)).join("")}</ul>`
           + (hits.length > 20 ? `<button class="more" type="button" id="more">${S.showAll ? "Show the first 20" : `Show all ${hits.length}`}</button>` : "")
                      : `<p class="sub">Try a shorter word, or another language.</p>`);
     return;
@@ -535,13 +535,14 @@ function renderPanel() {
     const shownList = S.showAll ? tools : tools.slice(0, 10);
     p.innerHTML = `<h2>${esc(catName(S.cat))}</h2>
       <p class="sub">${tools.length} tools, ranked by stars and points. Changes are ${since}.</p>
-      <ul class="list">${shownList.map(row).join("")}</ul>`
+      <ul class="list">${shownList.map((t, i) => row(t, i)).join("")}</ul>`
       + (tools.length > 10 ? `<button class="more" type="button" id="more">${S.showAll ? "Show the top 10" : `Show all ${tools.length}`}</button>` : "");
     return;
   }
   const st = S.steps[S.step];
   const s = st.live ? S.data.suggestion_of_the_day : null;
   const climbers = list.filter((t) => t.rc > 0).sort((a, b) => b.rc - a.rc || b.score - a.score).slice(0, 8);
+  const gaining = list.filter((t) => t.gained > 0).sort((a, b) => b.gained - a.gained).slice(0, 5);
   const fresh = list.filter((t) => t.was === "absent").sort((a, b) => b.score - a.score);
   p.innerHTML = (s ? `<div class="pick">
       <small>Pick of the day</small>
@@ -550,10 +551,12 @@ function renderPanel() {
       <div class="row">${isWebUrl(s.url) ? `<a class="btn" href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">Open</a>` : ""}<span class="sub">${esc(s.category || "")}${s.score ? `, ${fmtNum(s.score)} ${s.source === "HackerNews" ? "points" : "stars"}` : ""}</span></div>
     </div>` : "")
     + `<h2 class="side__sub">Climbing ${since}</h2>`
-    + (climbers.length ? `<ul class="list">${climbers.map(row).join("")}</ul>`
+    + (climbers.length ? `<ul class="list">${climbers.map((t, i) => row(t, i)).join("")}</ul>`
                        : `<p class="sub">${prev ? "Nothing climbed in its category." : "Movement shows from the second collection onwards."}</p>`)
+    + (gaining.length ? `<h2 class="side__sub">Most gained ${since}</h2>
+      <ul class="list" id="gaining">${gaining.map((t, i) => row(t, i, gain(t.gained))).join("")}</ul>` : "")
     + (fresh.length ? `<h2 class="side__sub">${fresh.length} new ${since}</h2>
-      <ul class="list">${(S.showAllNew ? fresh : fresh.slice(0, 8)).map(row).join("")}</ul>`
+      <ul class="list">${(S.showAllNew ? fresh : fresh.slice(0, 8)).map((t, i) => row(t, i)).join("")}</ul>`
       + (fresh.length > 8 ? `<button class="more" type="button" id="moreNew">${S.showAllNew ? "Show the top 8" : `Show all ${fresh.length} new tools`}</button>` : "") : "");
 }
 

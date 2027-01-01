@@ -156,6 +156,13 @@ await check('a tool shows the stars it gained', async () => {
   await open(`#tool=${encodeURIComponent(url('ai', 0))}`, async page => assert.match(await text(page, '.d-grid'), /12\.0k \+10/))
 })
 
+await check('the overview lists what gained the most', async () => {
+  await open('', async page => {
+    const first = page.locator('#gaining button').first()
+    assert.match(await first.innerText(), /ai\/tool-5[\s\S]*\+3\.5k/)
+  })
+})
+
 // --- end of checks ---
 await browser.close()
 server.close()
